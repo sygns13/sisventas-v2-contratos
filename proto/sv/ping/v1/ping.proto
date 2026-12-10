@@ -27,4 +27,6 @@ message Ping {
   string mensaje = 2;
   // Instante de registro (UTC).
   google.protobuf.Timestamp registrado_en = 3;
+  // Origen opcional del ping (cambio aditivo de prueba).
+  string origen = 4;
 }
