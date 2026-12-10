@@ -42,3 +42,6 @@ tmp/
 *.iml
 .DS_Store
 Thumbs.db
+
+# Stubs generados (artefacto de CI, no se versionan)
+gen/

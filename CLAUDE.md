@@ -8,12 +8,23 @@ Fuente única de contratos entre servicios: gRPC (`.proto` + `buf`), OpenAPI, JS
 
 ## Comandos
 
-- Pendiente (T3): `buf lint`, `buf breaking --against '.git#branch=master'`, `buf generate`.
-- `gitleaks detect` — escaneo de secretos.
+Requiere `buf`, Go, Node (`npx`), `gitleaks` y `task` (go-task).
+
+- `task` — todo lo que corre CI (lint, breaking, pruebas, secretos), salvo `generate`.
+- `task lint` — `buf lint` + `buf format`, Redocly (`redocly.yaml`) y validación de JSON Schema con ejemplos.
+- `task breaking [BASE=master]` — `buf breaking --against '.git#branch=<BASE>'` + compatibilidad de JSON Schema contra `<BASE>`.
+- `task generate` — stubs Go, Rust (prost+tonic) y TS (protobuf-es) en `gen/` (plugins remotos de BSR; no versionado).
+- `task herramientas:test` — pruebas del comparador; una sola: `cd herramientas && go test ./esquemas -run TestComparar/enum_achicado`.
+- `task secretos` — `gitleaks detect`.
 
 ## Arquitectura
 
-- Pendiente (T3): estructura de `proto/`, `openapi/`, `eventos/`, `fixtures/`; `buf.yaml`; CI con lint, `buf breaking` contra `master`, validación de JSON Schema y generación de stubs (Go, Rust, TS).
+- `proto/sv/<ctx>/v1/*.proto` — gRPC interno (ADR-003). `buf.yaml` v2: lint `STANDARD`, breaking `FILE`. Servicio `XxxService`, mensajes `XxxRequest/XxxResponse`.
+- `openapi/<svc>.v1.yaml` — REST para el frontend (OpenAPI 3.1, errores RFC 9457, tenant del token). Registrar cada archivo en `redocly.yaml` (`apis`).
+- `eventos/_comun/sobre.v1.schema.json` — sobre CloudEvents (ADR-015). `eventos/<ctx>/<Evento>.v<N>.schema.json` hace `allOf` al sobre y fija `type` = `pe.sisventas.<ctx>.<Evento>.v<N>`; **ejemplo obligatorio** en `eventos/<ctx>/ejemplos/<Evento>.v<N>.json`. JSON Schema 2020-12, `format` se valida.
+- Compatibilidad de esquemas (`herramientas/esquemas`, Go): dentro de `vN` solo aditivo (propiedades opcionales, valores de enum, `$defs`, anotaciones). Rompe: quitar propiedad o esquema, tocar `required`, `type`, `format`, `pattern`, `$ref`, `const`, límites, achicar enum, cerrar `additionalProperties`. Un cambio incompatible = nuevo archivo `v<N+1>`.
+- `graphql/` (SDL de subgrafos, `13`) y `fixtures/calculo/` (ADR-013): vacíos por ahora.
+- CI: `.github/workflows/ci.yml` (lint, pruebas, breaking contra la rama base del PR, stubs como artefacto `stubs-<sha>`, gitleaks). Si la base aún no tiene `.proto`, `buf breaking` se omite.
 
 ## Reglas de oro
 

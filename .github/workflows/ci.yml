@@ -1,0 +1,109 @@
+# CI de contratos (01-plataforma T3, design §5; H-PLT-07).
+# Autónomo hasta que T8 publique los flujos reutilizables de plataforma.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  BUF_VERSION: 1.76.0
+
+jobs:
+  verificar:
+    name: lint y compatibilidad
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: herramientas/go.mod
+          cache-dependency-path: herramientas/go.sum
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: bufbuild/buf-action@v1
+        with:
+          version: ${{ env.BUF_VERSION }}
+          setup_only: true
+
+      - uses: arduino/setup-task@v2
+        with:
+          version: 3.x
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Pruebas del comparador de esquemas
+        run: task herramientas:test
+
+      - name: Lint (buf, Redocly, JSON Schema)
+        run: task lint
+
+      # En un PR, la rama base (normalmente master) se trae como rama local para
+      # `buf breaking --against '.git#branch=<base>'` y `git show <base>:…`.
+      - name: Traer la rama base
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.base_ref }}
+        run: git fetch --no-tags origin "+refs/heads/${BASE}:refs/heads/${BASE}"
+
+      - name: buf breaking contra la base
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.base_ref }}
+        run: task proto:breaking BASE="${BASE}"
+
+      # Corre aunque falle buf breaking, para reportar ambos.
+      - name: Compatibilidad de JSON Schema contra la base
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        env:
+          BASE: ${{ github.base_ref }}
+        run: task esquemas:compat BASE="${BASE}"
+
+  generar:
+    name: stubs Go, Rust y TS
+    runs-on: ubuntu-latest
+    needs: verificar
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: bufbuild/buf-action@v1
+        with:
+          version: ${{ env.BUF_VERSION }}
+          setup_only: true
+
+      - name: buf generate (plugins remotos de BSR)
+        run: buf generate
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stubs-${{ github.sha }}
+          path: gen/
+          if-no-files-found: error
+          retention-days: 30
+
+  secretos:
+    name: gitleaks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

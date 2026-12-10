@@ -1,0 +1,25 @@
+# Stubs Go, Rust y TS con plugins remotos de BSR (requiere internet). Salida en gen/ (no versionada;
+# en CI se publica como artefacto).
+version: v2
+managed:
+  enabled: true
+  override:
+    - file_option: go_package_prefix
+      value: github.com/sygns13/sisventas-v2-contratos/gen/go
+plugins:
+  # Go
+  - remote: buf.build/protocolbuffers/go
+    out: gen/go
+    opt: paths=source_relative
+  - remote: buf.build/grpc/go
+    out: gen/go
+    opt: paths=source_relative
+  # Rust (prost + tonic)
+  - remote: buf.build/community/neoeinstein-prost
+    out: gen/rust
+  - remote: buf.build/community/neoeinstein-tonic
+    out: gen/rust
+  # TypeScript (protobuf-es v2)
+  - remote: buf.build/bufbuild/es
+    out: gen/ts
+    opt: target=ts

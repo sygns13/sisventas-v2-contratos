@@ -1,0 +1,134 @@
+openapi: 3.1.0
+info:
+  title: sisventas v2 — ping (walking skeleton)
+  version: 1.0.0
+  description: |
+    Comandos REST de ejemplo del servicio `ping` (01-plataforma T7; ADR-003).
+    El tenant sale del token (ADR-005), nunca del cuerpo. Errores en RFC 9457.
+  license:
+    name: Propietaria
+    identifier: LicenseRef-Propietaria
+servers:
+  - url: /api/ping
+    description: Detrás de Traefik (mismo host que el frontend)
+security:
+  - bearer: []
+tags:
+  - name: pings
+    description: Registro y lectura de pings
+paths:
+  /pings:
+    post:
+      tags: [pings]
+      operationId: registrarPing
+      summary: Registra un ping y encola el evento PingRegistrado.v1
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegistrarPing'
+      responses:
+        '201':
+          description: Ping registrado
+          headers:
+            Location:
+              description: URL del ping creado
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ping'
+        '400':
+          $ref: '#/components/responses/Problema'
+        '401':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/Problema'
+  /pings/{pingId}:
+    get:
+      tags: [pings]
+      operationId: obtenerPing
+      summary: Obtiene un ping del tenant del token
+      parameters:
+        - name: pingId
+          in: path
+          required: true
+          description: UUIDv7 del ping
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Ping encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ping'
+        '401':
+          $ref: '#/components/responses/Problema'
+        '404':
+          $ref: '#/components/responses/Problema'
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Clave de idempotencia del comando (ADR-015, libs-go/eventos)
+      schema:
+        type: string
+        maxLength: 128
+  responses:
+    Problema:
+      description: Error (RFC 9457)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problema'
+  schemas:
+    RegistrarPing:
+      type: object
+      additionalProperties: false
+      required: [mensaje]
+      properties:
+        mensaje:
+          type: string
+          minLength: 1
+          maxLength: 200
+    Ping:
+      type: object
+      required: [pingId, mensaje, registradoEn]
+      properties:
+        pingId:
+          type: string
+          format: uuid
+        mensaje:
+          type: string
+        registradoEn:
+          type: string
+          format: date-time
+    Problema:
+      type: object
+      description: Problem Details (RFC 9457)
+      properties:
+        type:
+          type: string
+          format: uri-reference
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+          format: uri-reference
