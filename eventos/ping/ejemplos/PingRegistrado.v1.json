@@ -13,6 +13,7 @@
   "data": {
     "pingId": "01938f5e-6a00-7000-8000-000000000123",
     "mensaje": "hola",
-    "registradoEn": "2026-12-09T15:04:05.100Z"
+    "registradoEn": "2026-12-09T15:04:05.100Z",
+    "origen": "prueba"
   }
 }

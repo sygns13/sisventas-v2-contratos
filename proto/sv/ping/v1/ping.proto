@@ -23,8 +23,6 @@ message ObtenerPingResponse {
 message Ping {
   // UUIDv7 del ping.
   string ping_id = 1;
-  // Texto libre enviado por el cliente.
-  string mensaje = 2;
   // Instante de registro (UTC).
   google.protobuf.Timestamp registrado_en = 3;
 }
