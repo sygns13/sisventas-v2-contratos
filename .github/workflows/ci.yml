@@ -60,11 +60,18 @@ jobs:
           BASE: ${{ github.base_ref }}
         run: git fetch --no-tags origin "+refs/heads/${BASE}:refs/heads/${BASE}"
 
-      - name: Cambios incompatibles contra la base (buf breaking + JSON Schema)
+      - name: buf breaking contra la base
         if: github.event_name == 'pull_request'
         env:
           BASE: ${{ github.base_ref }}
-        run: task breaking BASE="${BASE}"
+        run: task proto:breaking BASE="${BASE}"
+
+      # Corre aunque falle buf breaking, para reportar ambos.
+      - name: Compatibilidad de JSON Schema contra la base
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        env:
+          BASE: ${{ github.base_ref }}
+        run: task esquemas:compat BASE="${BASE}"
 
   generar:
     name: stubs Go, Rust y TS
