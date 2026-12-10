@@ -1,0 +1,30 @@
+syntax = "proto3";
+
+// Walking skeleton `ping` (01-plataforma T7). Ejemplo para lint y breaking de buf.
+package sv.ping.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// PingService: consulta interna de ejemplo (gRPC, ADR-003).
+service PingService {
+  // ObtenerPing devuelve un ping por id, bajo el tenant del token (ADR-005).
+  rpc ObtenerPing(ObtenerPingRequest) returns (ObtenerPingResponse);
+}
+
+message ObtenerPingRequest {
+  // UUIDv7 del ping (ADR-012).
+  string ping_id = 1;
+}
+
+message ObtenerPingResponse {
+  Ping ping = 1;
+}
+
+message Ping {
+  // UUIDv7 del ping.
+  string ping_id = 1;
+  // Texto libre enviado por el cliente.
+  string mensaje = 2;
+  // Instante de registro (UTC).
+  google.protobuf.Timestamp registrado_en = 3;
+}

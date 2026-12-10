@@ -1,0 +1,10 @@
+# buf v2: módulo único en proto/ (ADR-003). Lint STANDARD; breaking FILE contra master.
+version: v2
+modules:
+  - path: proto
+lint:
+  use:
+    - STANDARD
+breaking:
+  use:
+    - FILE

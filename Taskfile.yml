@@ -1,0 +1,72 @@
+# Contratos: lint, compatibilidad y generación (go-task). Herramientas: buf, Go, Node (npx), gitleaks.
+version: '3'
+
+vars:
+  BASE: master
+  REDOCLY: npx --yes @redocly/cli@2.90.0
+
+tasks:
+  default:
+    desc: Todas las verificaciones (igual que CI, sin generate)
+    cmds:
+      - task: lint
+      - task: breaking
+      - task: herramientas:test
+      - task: secretos
+
+  lint:
+    desc: buf lint + Redocly + validación de JSON Schema
+    cmds:
+      - task: proto:lint
+      - task: openapi:lint
+      - task: esquemas:validar
+
+  breaking:
+    desc: Cambios incompatibles contra {{.BASE}} (proto y JSON Schema)
+    cmds:
+      - task: proto:breaking
+      - task: esquemas:compat
+
+  proto:lint:
+    cmds:
+      - buf lint
+      - buf format --diff --exit-code
+
+  proto:breaking:
+    # Arranque: si la base aún no tiene .proto (primer PR), no hay contra qué comparar.
+    cmds:
+      - |
+        if git ls-tree -r --name-only {{.BASE}} -- proto | grep -q '\.proto$'; then
+          buf breaking --against '.git#branch={{.BASE}}'
+        else
+          echo "{{.BASE}} no tiene .proto: se omite buf breaking"
+        fi
+
+  openapi:lint:
+    cmds:
+      - '{{.REDOCLY}} lint'
+
+  esquemas:validar:
+    dir: herramientas
+    cmds:
+      - go run ./cmd/esquemas validar -dir ../eventos
+
+  esquemas:compat:
+    dir: herramientas
+    cmds:
+      - go run ./cmd/esquemas compat -raiz .. -base {{.BASE}}
+
+  herramientas:test:
+    dir: herramientas
+    cmds:
+      - go vet ./...
+      - go test ./...
+
+  generate:
+    desc: Stubs Go, Rust y TS en gen/ (plugins remotos de BSR)
+    cmds:
+      - buf generate
+
+  secretos:
+    cmds:
+      - gitleaks detect --no-banner --redact
