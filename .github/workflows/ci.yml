@@ -1,7 +1,6 @@
 # CI de contratos: flujos reutilizables de plataforma (01-plataforma design §5 y §7, T3/T8; H-PLT-07).
 # contratos.yml: lint (buf, Redocly, JSON Schema), buf breaking + compatibilidad de esquemas, stubs como artefacto.
 name: ci
-
 on:
   pull_request:
   push:
@@ -16,11 +15,7 @@ concurrency:
 
 jobs:
   contratos:
-    uses: sygns13/sisventas-v2-plataforma/.github/workflows/contratos.yml@tarea/01-plataforma-T8
-    with:
-      plataforma-ref: tarea/01-plataforma-T8
+    uses: sygns13/sisventas-v2-plataforma/.github/workflows/contratos.yml@v1
 
   secretos:
-    uses: sygns13/sisventas-v2-plataforma/.github/workflows/secrets.yml@tarea/01-plataforma-T8
-    with:
-      plataforma-ref: tarea/01-plataforma-T8
+    uses: sygns13/sisventas-v2-plataforma/.github/workflows/secrets.yml@v1
