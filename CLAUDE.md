@@ -24,7 +24,7 @@ Requiere `buf`, Go, Node (`npx`), `gitleaks` y `task` (go-task).
 - `eventos/_comun/sobre.v1.schema.json` — sobre CloudEvents (ADR-015). `eventos/<ctx>/<Evento>.v<N>.schema.json` hace `allOf` al sobre y fija `type` = `pe.sisventas.<ctx>.<Evento>.v<N>`; **ejemplo obligatorio** en `eventos/<ctx>/ejemplos/<Evento>.v<N>.json`. JSON Schema 2020-12, `format` se valida.
 - Compatibilidad de esquemas (`herramientas/esquemas`, Go): dentro de `vN` solo aditivo (propiedades opcionales, valores de enum, `$defs`, anotaciones). Rompe: quitar propiedad o esquema, tocar `required`, `type`, `format`, `pattern`, `$ref`, `const`, límites, achicar enum, cerrar `additionalProperties`. Un cambio incompatible = nuevo archivo `v<N+1>`.
 - `graphql/` (SDL de subgrafos, `13`) y `fixtures/calculo/` (ADR-013): vacíos por ahora.
-- CI: `.github/workflows/ci.yml` (lint, pruebas, breaking contra la rama base del PR, stubs como artefacto `stubs-<sha>`, gitleaks). Si la base aún no tiene `.proto`, `buf breaking` se omite.
+- CI: `.github/workflows/ci.yml` llama a los flujos reutilizables de plataforma `contratos.yml@v1` (lint, pruebas, breaking contra la rama base del PR, stubs como artefacto `stubs-<sha>`) y `secrets.yml@v1` (gitleaks); versión de buf en `plataforma/versions.env` (`SV_BUF`). Si la base aún no tiene `.proto`, `buf breaking` se omite.
 
 ## Reglas de oro
 
