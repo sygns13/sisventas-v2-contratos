@@ -2,5 +2,10 @@
 apis:
   ping@v1:
     root: openapi/ping.v1.yaml
+  organizacion@v1:
+    root: openapi/organizacion.v1.yaml
 extends:
   - recommended
+rules:
+  # Los ejemplos deben validar contra su esquema (03-organizacion T3): error, no aviso.
+  no-invalid-media-type-examples: error

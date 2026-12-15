@@ -4,6 +4,7 @@ version: '3'
 vars:
   BASE: master
   REDOCLY: npx --yes @redocly/cli@2.90.0
+  WGC: npx --yes wgc@0.136.6
 
 tasks:
   default:
@@ -15,10 +16,11 @@ tasks:
       - task: secretos
 
   lint:
-    desc: buf lint + Redocly + validación de JSON Schema
+    desc: buf lint + Redocly + JSON Schema + composición GraphQL
     cmds:
       - task: proto:lint
       - task: openapi:lint
+      - task: graphql:componer
       - task: esquemas:validar
       - task: catalogos:verificar
 
@@ -46,6 +48,16 @@ tasks:
   openapi:lint:
     cmds:
       - '{{.REDOCLY}} lint'
+
+  graphql:componer:
+    desc: Composición offline de los subgrafos (wgc, ADR-008); salida en gen/supergrafo.json
+    dir: graphql
+    env:
+      DISABLE_UPDATE_CHECK: "true"
+      COSMO_TELEMETRY_DISABLED: "true"
+    cmds:
+      - mkdir -p ../gen
+      - '{{.WGC}} router compose -i compose.yaml -o ../gen/supergrafo.json'
 
   esquemas:validar:
     dir: herramientas
