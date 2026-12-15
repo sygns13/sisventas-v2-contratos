@@ -7,8 +7,9 @@ info:
     subgrafo GraphQL `organizacion` (design §3.3), incluidos los roles asignables.
 
     - El tenant sale siempre del token (ORG-R1, ADR-005); ninguna ruta ni cuerpo lleva `empresaId`.
-    - Las altas exigen `Idempotency-Key`; repetirla con el mismo cuerpo devuelve la respuesta original
-      y con otro cuerpo, 409.
+    - Las altas exigen `Idempotency-Key` (libs-go/idem): repetirla con el mismo cuerpo devuelve la
+      respuesta original (`Idempotent-Replayed: true`); con otro cuerpo, 422; mientras la petición
+      original sigue en curso, 409 (P-ORG-12, R198).
     - Las modificaciones exigen `If-Match: "<version>"` (412 si la versión cambió). Las respuestas
       con recurso llevan `ETag` con la nueva versión.
     - Errores en RFC 9457; los 422 detallan `errors[campo]`.
@@ -473,7 +474,8 @@ paths:
         tenant. Crea el usuario en el IdP con sus roles en esta empresa (R54) y envía la invitación.
         Si el email ya existe en el realm (R58), lo agrega como miembro y le envía un correo de aviso:
         la respuesta lo indica con `yaRegistradoEnIdp = true` y nunca revela sus otras empresas.
-        409: el email ya es usuario de esta empresa, o `Idempotency-Key` reutilizada con otro cuerpo.
+        409: el email ya es usuario de esta empresa, o la petición original con la misma `Idempotency-Key`
+        sigue en curso (reutilizada con otro cuerpo → 422).
         503: el IdP no responde (se compensa, design §6.2). Publica `UsuarioEmpresaRegistrado`.
       x-permiso: usuarios:gestionar
       parameters:
@@ -706,7 +708,9 @@ components:
       name: Idempotency-Key
       in: header
       required: true
-      description: Clave de idempotencia del alta (libs-go/idem)
+      description: |
+        Clave de idempotencia del alta (libs-go/idem). Misma clave y mismo cuerpo → respuesta original;
+        otro cuerpo → 422; original en curso → 409.
       schema:
         type: string
         minLength: 1
