@@ -11,7 +11,8 @@ Fuente única de contratos entre servicios: gRPC (`.proto` + `buf`), OpenAPI, JS
 Requiere `buf`, Go, Node (`npx`), `gitleaks` y `task` (go-task).
 
 - `task` — todo lo que corre CI (lint, breaking, pruebas, secretos), salvo `generate`.
-- `task lint` — `buf lint` + `buf format`, Redocly (`redocly.yaml`) y validación de JSON Schema con ejemplos.
+- `task lint` — `buf lint` + `buf format`, Redocly (`redocly.yaml`; ejemplos inválidos = error), composición GraphQL y validación de JSON Schema con ejemplos.
+- `task graphql:componer` — composición offline de `graphql/compose.yaml` con `wgc` (ADR-008); salida en `gen/supergrafo.json`. Node ≥ 22: si el Node global es otro (nvm), anteponer su carpeta al `PATH` solo para el comando.
 - `task breaking [BASE=master]` — `buf breaking --against '.git#branch=<BASE>'` + compatibilidad de JSON Schema contra `<BASE>`.
 - `task generate` — stubs Go, Rust (prost+tonic) y TS (protobuf-es) en `gen/` (plugins remotos de BSR; no versionado).
 - `task herramientas:test` — pruebas del comparador; una sola: `cd herramientas && go test ./esquemas -run TestComparar/enum_achicado`.
@@ -22,10 +23,11 @@ Requiere `buf`, Go, Node (`npx`), `gitleaks` y `task` (go-task).
 
 - `proto/sv/<ctx>/v1/*.proto` — gRPC interno (ADR-003). `buf.yaml` v2: lint `STANDARD`, breaking `FILE`. Servicio `XxxService`, mensajes `XxxRequest/XxxResponse`.
 - `openapi/<svc>.v1.yaml` — REST para el frontend (OpenAPI 3.1, errores RFC 9457, tenant del token). Registrar cada archivo en `redocly.yaml` (`apis`).
-- `eventos/_comun/sobre.v1.schema.json` — sobre CloudEvents (ADR-015). `eventos/<ctx>/<Evento>.v<N>.schema.json` hace `allOf` al sobre y fija `type` = `pe.sisventas.<ctx>.<Evento>.v<N>`; **ejemplo obligatorio** en `eventos/<ctx>/ejemplos/<Evento>.v<N>.json`. JSON Schema 2020-12, `format` se valida.
+- `eventos/_comun/sobre.v1.schema.json` — sobre CloudEvents (ADR-015). Tipos compartidos de un contexto en `eventos/_tipos/<ctx>.v<N>.schema.json` (los directorios `_*` solo se compilan). `eventos/<ctx>/<Evento>.v<N>.schema.json` hace `allOf` al sobre y fija `type` = `pe.sisventas.<ctx>.<Evento>.v<N>`; **ejemplo obligatorio** en `eventos/<ctx>/ejemplos/<Evento>.v<N>.json`. JSON Schema 2020-12, `format` se valida.
 - Compatibilidad de esquemas (`herramientas/esquemas`, Go): dentro de `vN` solo aditivo (propiedades opcionales, valores de enum, `$defs`, anotaciones). Rompe: quitar propiedad o esquema, tocar `required`, `type`, `format`, `pattern`, `$ref`, `const`, límites, achicar enum, cerrar `additionalProperties`. Un cambio incompatible = nuevo archivo `v<N+1>`.
 - `catalogos/` — catálogos de referencia globales (ubigeo INEI, SUNAT catálogo 06; `03-organizacion` ORG-R7): CSV UTF-8/LF + `catalogos.json` (fuente, versión, filas, SHA-256). No se editan a mano; los copia el servicio dueño (`organizacion`: `task catalogos:sync`) y los carga por migración. Ver `catalogos/README.md`.
-- `graphql/` (SDL de subgrafos, `13`) y `fixtures/calculo/` (ADR-013): vacíos por ahora.
+- `graphql/<svc>.graphql` — SDL del subgrafo (Federation v2.5); registrar cada uno en `graphql/compose.yaml`. `fixtures/calculo/` (ADR-013): vacío por ahora.
+- Contratos publicados: `ping` y `organizacion` (REST, gRPC, GraphQL, 10 eventos).
 - CI: `.github/workflows/ci.yml` llama a los flujos reutilizables de plataforma `contratos.yml@v1` (lint, pruebas, breaking contra la rama base del PR, stubs como artefacto `stubs-<sha>`) y `secrets.yml@v1` (gitleaks); versión de buf en `plataforma/versions.env` (`SV_BUF`). Si la base aún no tiene `.proto`, `buf breaking` se omite.
 
 ## Reglas de oro

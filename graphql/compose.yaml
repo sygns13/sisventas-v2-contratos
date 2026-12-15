@@ -1,0 +1,8 @@
+# Entrada de `wgc router compose` (composición offline del subgrafo; ADR-008, 13 T1).
+# routing_url es solo para componer: el supergrafo real lo arma graphql-router (13).
+version: 1
+subgraphs:
+  - name: organizacion
+    routing_url: http://organizacion:8080/graphql
+    schema:
+      file: ./organizacion.graphql

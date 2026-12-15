@@ -1,0 +1,1253 @@
+openapi: 3.1.0
+info:
+  title: sisventas v2 — organizacion
+  version: 1.0.0
+  description: |
+    Comandos REST de Organización (03-organizacion design §3.1; ADR-003). Las lecturas van por el
+    subgrafo GraphQL `organizacion` (design §3.3), incluidos los roles asignables.
+
+    - El tenant sale siempre del token (ORG-R1, ADR-005); ninguna ruta ni cuerpo lleva `empresaId`.
+    - Las altas exigen `Idempotency-Key`; repetirla con el mismo cuerpo devuelve la respuesta original
+      y con otro cuerpo, 409.
+    - Las modificaciones exigen `If-Match: "<version>"` (412 si la versión cambió). Las respuestas
+      con recurso llevan `ETag` con la nueva versión.
+    - Errores en RFC 9457; los 422 detallan `errors[campo]`.
+    - `x-permiso`: permiso requerido (requirements §5.1). Sin él → 403.
+    - La API nunca recibe contraseñas ni devuelve hashes, tokens o secretos.
+  license:
+    name: Propietaria
+    identifier: LicenseRef-Propietaria
+servers:
+  - url: /api/organizacion
+    description: Detrás de Traefik (mismo host que el frontend)
+security:
+  - bearer: []
+tags:
+  - name: empresa
+    description: Datos de la empresa del token (H-ORG-01)
+  - name: establecimientos
+    description: Establecimientos (H-ORG-03)
+  - name: tasas-impuesto
+    description: Tasas de impuesto (H-ORG-04, ADR-013)
+  - name: configuracion
+    description: Módulos (H-ORG-05, ADR-014) y preferencias (H-ORG-06)
+  - name: usuarios
+    description: Usuarios de la empresa (H-ORG-07, H-ORG-08)
+paths:
+  /empresa:
+    put:
+      tags: [empresa]
+      operationId: modificarEmpresa
+      summary: Modificar la empresa del token
+      description: |
+        El RUC no se cambia por esta API (ORG-R2): enviarlo (o cualquier campo desconocido) → 422.
+        Si cambian la dirección fiscal o el ubigeo, se sincroniza el establecimiento `0000` que hereda
+        el domicilio fiscal (ORG-R6). Publica `EmpresaActualizada`.
+      x-permiso: organizacion:configurar
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmpresaCambio'
+            examples:
+              cambio:
+                value:
+                  razonSocial: Comercial Andina S.A.C.
+                  nombreComercial: Andina
+                  direccionFiscal: Av. Luzuriaga 123
+                  ubigeo: '020101'
+                  telefono: '043421000'
+                  email: contacto@andina.pe
+      responses:
+        '200':
+          description: Empresa modificada
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Empresa'
+              examples:
+                empresa:
+                  $ref: '#/components/examples/Empresa'
+        '400':
+          $ref: '#/components/responses/Problema'
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '412':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaValidacion'
+  /establecimientos:
+    post:
+      tags: [establecimientos]
+      operationId: crearEstablecimiento
+      summary: Crear establecimiento
+      description: |
+        Valida nombre y código únicos por empresa (L3), código SUNAT de 4 dígitos único (`0000` reservado
+        al domicilio fiscal), ubigeo existente y al menos una función. Publica `EstablecimientoActualizado`.
+      x-permiso: organizacion:configurar
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EstablecimientoDatos'
+            examples:
+              almacen:
+                $ref: '#/components/examples/EstablecimientoDatos'
+      responses:
+        '201':
+          description: Establecimiento creado
+          headers:
+            Location:
+              description: URL del establecimiento creado
+              schema:
+                type: string
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Establecimiento'
+              examples:
+                establecimiento:
+                  $ref: '#/components/examples/Establecimiento'
+        '400':
+          $ref: '#/components/responses/Problema'
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '409':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaValidacion'
+  /establecimientos/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdRecurso'
+    put:
+      tags: [establecimientos]
+      operationId: modificarEstablecimiento
+      summary: Modificar establecimiento
+      description: Mismas validaciones que el alta; el código SUNAT es editable (R174). De otro tenant → 404.
+      x-permiso: organizacion:configurar
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EstablecimientoDatos'
+            examples:
+              almacen:
+                $ref: '#/components/examples/EstablecimientoDatos'
+      responses:
+        '200':
+          description: Establecimiento modificado
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Establecimiento'
+              examples:
+                establecimiento:
+                  $ref: '#/components/examples/Establecimiento'
+        '400':
+          $ref: '#/components/responses/Problema'
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '404':
+          $ref: '#/components/responses/Problema'
+        '412':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaValidacion'
+  /establecimientos/{id}/activar:
+    parameters:
+      - $ref: '#/components/parameters/IdRecurso'
+    post:
+      tags: [establecimientos]
+      operationId: activarEstablecimiento
+      summary: Activar establecimiento
+      x-permiso: organizacion:configurar
+      responses:
+        '204':
+          description: Activado (idempotente)
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '404':
+          $ref: '#/components/responses/Problema'
+  /establecimientos/{id}/desactivar:
+    parameters:
+      - $ref: '#/components/parameters/IdRecurso'
+    post:
+      tags: [establecimientos]
+      operationId: desactivarEstablecimiento
+      summary: Desactivar establecimiento
+      description: |
+        No se borra (ORG-R3). 422 si es el último punto de venta activo (ORG-R5). No consulta Inventario
+        ni Caja: puede tener stock (R173, R175).
+      x-permiso: organizacion:configurar
+      responses:
+        '204':
+          description: Desactivado (idempotente)
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '404':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaValidacion'
+  /tasas-impuesto:
+    post:
+      tags: [tasas-impuesto]
+      operationId: registrarTasaImpuesto
+      summary: Registrar tasa
+      description: |
+        0 < porcentaje < 100 con 2 decimales (L7); vigencias sin superposición para el mismo código y
+        nombre; una sola predeterminada por código de tributo en cada fecha. Publica
+        `TasasImpuestoActualizadas` con todas las tasas del tenant.
+      x-permiso: organizacion:configurar
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TasaImpuestoDatos'
+            examples:
+              igv:
+                $ref: '#/components/examples/TasaImpuestoDatos'
+      responses:
+        '201':
+          description: Tasa registrada
+          headers:
+            Location:
+              description: URL de la tasa creada
+              schema:
+                type: string
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TasaImpuesto'
+              examples:
+                tasa:
+                  $ref: '#/components/examples/TasaImpuesto'
+        '400':
+          $ref: '#/components/responses/Problema'
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '409':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaValidacion'
+  /tasas-impuesto/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdRecurso'
+    put:
+      tags: [tasas-impuesto]
+      operationId: modificarTasaImpuesto
+      summary: Modificar tasa aún no vigente
+      description: Si la tasa ya entró en vigencia → 422; solo se cierra su vigencia (ORG-R4).
+      x-permiso: organizacion:configurar
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TasaImpuestoDatos'
+            examples:
+              igv:
+                $ref: '#/components/examples/TasaImpuestoDatos'
+      responses:
+        '200':
+          description: Tasa modificada
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TasaImpuesto'
+              examples:
+                tasa:
+                  $ref: '#/components/examples/TasaImpuesto'
+        '400':
+          $ref: '#/components/responses/Problema'
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '404':
+          $ref: '#/components/responses/Problema'
+        '412':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaValidacion'
+  /tasas-impuesto/{id}/cerrar-vigencia:
+    parameters:
+      - $ref: '#/components/parameters/IdRecurso'
+    post:
+      tags: [tasas-impuesto]
+      operationId: cerrarVigenciaTasaImpuesto
+      summary: Fijar vigente_hasta
+      x-permiso: organizacion:configurar
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CierreVigencia'
+            examples:
+              cierre:
+                value:
+                  vigenteHasta: '2026-12-31'
+      responses:
+        '200':
+          description: Vigencia cerrada
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TasaImpuesto'
+              examples:
+                tasa:
+                  $ref: '#/components/examples/TasaImpuestoCerrada'
+        '400':
+          $ref: '#/components/responses/Problema'
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '404':
+          $ref: '#/components/responses/Problema'
+        '412':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaValidacion'
+  /modulos:
+    put:
+      tags: [configuracion]
+      operationId: modificarModulos
+      summary: Estado completo de módulos
+      description: |
+        Reemplaza el estado de los cinco módulos (ADR-014). Publica `ModulosEmpresaActualizados`, con
+        `requiereAjusteInicial = true` si se reactiva `INVENTARIO`. La versión es por tenant (P-ORG-11).
+      x-permiso: organizacion:configurar
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModulosDatos'
+            examples:
+              sinCaja:
+                value:
+                  inventario: true
+                  caja: false
+                  compras: true
+                  promociones: true
+                  facturacionElectronica: true
+      responses:
+        '200':
+          description: Módulos guardados
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModulosEmpresa'
+              examples:
+                modulos:
+                  value:
+                    inventario: true
+                    caja: false
+                    compras: true
+                    promociones: true
+                    facturacionElectronica: true
+                    version: 2
+        '400':
+          $ref: '#/components/responses/Problema'
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '412':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaValidacion'
+  /preferencias:
+    put:
+      tags: [configuracion]
+      operationId: modificarPreferencias
+      summary: Preferencias tipadas
+      description: |
+        Valida cada clave según su tipo (H-ORG-06, L8). Si cambia `mfaObligatorioAdmins`, recalcula
+        `mfa_requerido` de los owner/admin en el IdP (R48, R54). Publica `ConfiguracionEmpresaActualizada`.
+      x-permiso: organizacion:configurar
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PreferenciasDatos'
+            examples:
+              preferencias:
+                value:
+                  impresionCopias: 2
+                  impresionVistaPrevia: true
+                  impresionFormato: TICKET_80MM
+                  mfaObligatorioAdmins: true
+                  monedaPredeterminada: PEN
+      responses:
+        '200':
+          description: Preferencias guardadas
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PreferenciasEmpresa'
+              examples:
+                preferencias:
+                  value:
+                    impresionCopias: 2
+                    impresionVistaPrevia: true
+                    impresionFormato: TICKET_80MM
+                    mfaObligatorioAdmins: true
+                    monedaPredeterminada: PEN
+                    version: 2
+        '400':
+          $ref: '#/components/responses/Problema'
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '412':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaValidacion'
+        '503':
+          $ref: '#/components/responses/Problema'
+  /usuarios:
+    post:
+      tags: [usuarios]
+      operationId: crearUsuario
+      summary: Crear e invitar usuario
+      description: |
+        Valida roles que no superen los del actor (IDN-R4; si los superan → 403) y establecimientos del
+        tenant. Crea el usuario en el IdP con sus roles en esta empresa (R54) y envía la invitación.
+        Si el email ya existe en el realm (R58), lo agrega como miembro y le envía un correo de aviso:
+        la respuesta lo indica con `yaRegistradoEnIdp = true` y nunca revela sus otras empresas.
+        409: el email ya es usuario de esta empresa, o `Idempotency-Key` reutilizada con otro cuerpo.
+        503: el IdP no responde (se compensa, design §6.2). Publica `UsuarioEmpresaRegistrado`.
+      x-permiso: usuarios:gestionar
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UsuarioNuevo'
+            examples:
+              vendedor:
+                value:
+                  email: vendedor1@empresa.pe
+                  nombres: Ana
+                  apellidos: Pérez Ruiz
+                  tipoDocumento: '1'
+                  numeroDocumento: '40000000'
+                  telefono: '999000000'
+                  roles: [vendedor]
+                  establecimientos:
+                    todos: false
+                    ids: [01938f00-0000-7000-8000-0000000a0000]
+      responses:
+        '201':
+          description: Usuario creado (o agregado, si ya existía en el realm)
+          headers:
+            Location:
+              description: URL del usuario
+              schema:
+                type: string
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UsuarioCreado'
+              examples:
+                invitado:
+                  value:
+                    id: 7d1f2c3a-4b5e-4f60-8a71-92b3c4d5e6f7
+                    email: vendedor1@empresa.pe
+                    nombres: Ana
+                    apellidos: Pérez Ruiz
+                    tipoDocumento: '1'
+                    numeroDocumento: '40000000'
+                    telefono: '999000000'
+                    roles: [vendedor]
+                    todosEstablecimientos: false
+                    establecimientoIds: [01938f00-0000-7000-8000-0000000a0000]
+                    estado: INVITADO
+                    version: 1
+                    yaRegistradoEnIdp: false
+        '400':
+          $ref: '#/components/responses/Problema'
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '409':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaValidacion'
+        '503':
+          $ref: '#/components/responses/Problema'
+  /usuarios/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdUsuario'
+    put:
+      tags: [usuarios]
+      operationId: modificarUsuario
+      summary: Perfil, roles y establecimientos
+      description: |
+        El email no se cambia aquí (fuente de verdad: IdP). Roles por encima del actor → 403 (IDN-R4).
+        Quitar el rol al último `empresa-owner` activo → 422 (ORG-R5). Publica `UsuarioEmpresaActualizado`.
+      x-permiso: usuarios:gestionar
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UsuarioCambio'
+            examples:
+              todos:
+                value:
+                  nombres: Ana
+                  apellidos: Pérez Ruiz
+                  tipoDocumento: '1'
+                  numeroDocumento: '40000000'
+                  telefono: null
+                  roles: [vendedor, cajero]
+                  establecimientos:
+                    todos: true
+                    ids: []
+      responses:
+        '200':
+          description: Usuario modificado
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UsuarioEmpresa'
+              examples:
+                usuario:
+                  value:
+                    id: 7d1f2c3a-4b5e-4f60-8a71-92b3c4d5e6f7
+                    email: vendedor1@empresa.pe
+                    nombres: Ana
+                    apellidos: Pérez Ruiz
+                    tipoDocumento: '1'
+                    numeroDocumento: '40000000'
+                    telefono: null
+                    roles: [vendedor, cajero]
+                    todosEstablecimientos: true
+                    establecimientoIds: []
+                    estado: ACTIVO
+                    version: 2
+        '400':
+          $ref: '#/components/responses/Problema'
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '404':
+          $ref: '#/components/responses/Problema'
+        '412':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaValidacion'
+        '503':
+          $ref: '#/components/responses/Problema'
+  /usuarios/{id}/activar:
+    parameters:
+      - $ref: '#/components/parameters/IdUsuario'
+    post:
+      tags: [usuarios]
+      operationId: activarUsuario
+      summary: Activar usuario
+      description: Lo habilita en el IdP. Publica `UsuarioEmpresaActualizado`.
+      x-permiso: usuarios:gestionar
+      responses:
+        '204':
+          description: Activado (idempotente)
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '404':
+          $ref: '#/components/responses/Problema'
+        '503':
+          $ref: '#/components/responses/Problema'
+  /usuarios/{id}/desactivar:
+    parameters:
+      - $ref: '#/components/parameters/IdUsuario'
+    post:
+      tags: [usuarios]
+      operationId: desactivarUsuario
+      summary: Desactivar usuario
+      description: |
+        Lo deshabilita en el IdP y cierra sus sesiones. 422 si el actor se desactiva a sí mismo o es el
+        último `empresa-owner` activo (ORG-R5). Publica `UsuarioEmpresaDesactivado`.
+      x-permiso: usuarios:gestionar
+      responses:
+        '204':
+          description: Desactivado (idempotente)
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '404':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaValidacion'
+        '503':
+          $ref: '#/components/responses/Problema'
+  /usuarios/{id}/reenviar-invitacion:
+    parameters:
+      - $ref: '#/components/parameters/IdUsuario'
+    post:
+      tags: [usuarios]
+      operationId: reenviarInvitacionUsuario
+      summary: Reenviar invitación
+      description: Acción auditada (H-ORG-07). 422 si el usuario no está `INVITADO`.
+      x-permiso: usuarios:gestionar
+      responses:
+        '204':
+          description: Invitación reenviada
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '404':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaValidacion'
+        '503':
+          $ref: '#/components/responses/Problema'
+  /usuarios/{id}/restablecer-mfa:
+    parameters:
+      - $ref: '#/components/parameters/IdUsuario'
+    post:
+      tags: [usuarios]
+      operationId: restablecerMfaUsuario
+      summary: Restablecer el segundo factor
+      description: Borra la credencial OTP y exige configurarla de nuevo (02 H-IDN-09). Acción auditada.
+      x-permiso: usuarios:gestionar
+      responses:
+        '204':
+          description: Segundo factor restablecido
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '404':
+          $ref: '#/components/responses/Problema'
+        '503':
+          $ref: '#/components/responses/Problema'
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Clave de idempotencia del alta (libs-go/idem)
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 128
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      description: Versión conocida del recurso, entre comillas (p. ej. `"3"`); 412 si cambió
+      schema:
+        type: string
+        pattern: '^"[1-9][0-9]*"$'
+    IdRecurso:
+      name: id
+      in: path
+      required: true
+      description: UUIDv7 del recurso del tenant del token (de otro tenant → 404)
+      schema:
+        type: string
+        format: uuid
+    IdUsuario:
+      name: id
+      in: path
+      required: true
+      description: Id del usuario (sub del IdP) en el tenant del token (de otro tenant → 404)
+      schema:
+        type: string
+        format: uuid
+  headers:
+    ETag:
+      description: Nueva versión del recurso, entre comillas
+      schema:
+        type: string
+        pattern: '^"[1-9][0-9]*"$'
+  responses:
+    Problema:
+      description: Error (RFC 9457)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problema'
+    ProblemaValidacion:
+      description: Error de validación (RFC 9457 con errores por campo)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problema'
+          examples:
+            duplicado:
+              value:
+                type: about:blank
+                title: Datos inválidos
+                status: 422
+                detail: Revise los campos marcados
+                errors:
+                  nombre: [Ya existe un establecimiento con ese nombre]
+                  codigoSunat: [Debe tener 4 dígitos]
+  examples:
+    Empresa:
+      value:
+        id: 01938f00-0000-7000-8000-00000000e001
+        ruc: '20123456789'
+        razonSocial: Comercial Andina S.A.C.
+        nombreComercial: Andina
+        direccionFiscal: Av. Luzuriaga 123
+        ubigeo: '020101'
+        telefono: '043421000'
+        email: contacto@andina.pe
+        estado: ACTIVA
+        version: 2
+    EstablecimientoDatos:
+      value:
+        nombre: Almacén Norte
+        codigo: A01
+        codigoSunat: '0001'
+        esPuntoVenta: false
+        esAlmacen: true
+        direccion: Jr. Simón Bolívar 450
+        ubigeo: '020101'
+        heredaDomicilioFiscal: false
+    Establecimiento:
+      value:
+        id: 01938f00-0000-7000-8000-0000000a0001
+        nombre: Almacén Norte
+        codigo: A01
+        codigoSunat: '0001'
+        esPuntoVenta: false
+        esAlmacen: true
+        direccion: Jr. Simón Bolívar 450
+        ubigeo: '020101'
+        heredaDomicilioFiscal: false
+        activo: true
+        version: 1
+    TasaImpuestoDatos:
+      value:
+        codigoTributo: IGV
+        nombre: IGV 18 %
+        porcentaje: '18.00'
+        vigenteDesde: '2027-01-01'
+        vigenteHasta: null
+        predeterminada: true
+    TasaImpuesto:
+      value:
+        id: 01938f00-0000-7000-8000-0000000b0003
+        codigoTributo: IGV
+        nombre: IGV 18 %
+        porcentaje: '18.00'
+        vigenteDesde: '2027-01-01'
+        vigenteHasta: null
+        predeterminada: true
+        version: 1
+    TasaImpuestoCerrada:
+      value:
+        id: 01938f00-0000-7000-8000-0000000b0001
+        codigoTributo: IGV
+        nombre: IGV 18 %
+        porcentaje: '18.00'
+        vigenteDesde: '2026-01-01'
+        vigenteHasta: '2026-12-31'
+        predeterminada: true
+        version: 2
+  schemas:
+    Ubigeo:
+      type: string
+      pattern: '^[0-9]{6}$'
+      description: Código de distrito INEI (ORG-R7)
+    Fecha:
+      type: string
+      format: date
+      description: Fecha de negocio (America/Lima, ADR-012)
+    Version:
+      type: integer
+      minimum: 1
+      description: Versión para concurrencia optimista (ETag / If-Match)
+    Porcentaje:
+      type: string
+      pattern: '^([1-9][0-9]?\.[0-9]{2}|0\.(0[1-9]|[1-9][0-9]))$'
+      description: Decimal como string con 2 decimales, 0 < p < 100 (ADR-013, L7)
+    EmpresaCambio:
+      type: object
+      additionalProperties: false
+      required: [razonSocial, direccionFiscal, ubigeo]
+      properties:
+        razonSocial:
+          type: string
+          minLength: 1
+          maxLength: 200
+        nombreComercial:
+          type: [string, 'null']
+          maxLength: 200
+        direccionFiscal:
+          type: string
+          minLength: 1
+          maxLength: 300
+        ubigeo:
+          $ref: '#/components/schemas/Ubigeo'
+        telefono:
+          type: [string, 'null']
+          maxLength: 30
+        email:
+          type: [string, 'null']
+          format: email
+          maxLength: 254
+    Empresa:
+      type: object
+      required: [id, ruc, razonSocial, direccionFiscal, ubigeo, estado, version]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: = tenant_id
+        ruc:
+          type: string
+          pattern: '^(10|15|17|20)[0-9]{9}$'
+        razonSocial:
+          type: string
+        nombreComercial:
+          type: [string, 'null']
+        direccionFiscal:
+          type: string
+        ubigeo:
+          $ref: '#/components/schemas/Ubigeo'
+        telefono:
+          type: [string, 'null']
+        email:
+          type: [string, 'null']
+          format: email
+        estado:
+          type: string
+          enum: [ACTIVA, SUSPENDIDA]
+        version:
+          $ref: '#/components/schemas/Version'
+    EstablecimientoDatos:
+      type: object
+      additionalProperties: false
+      required: [nombre, codigo, codigoSunat, esPuntoVenta, esAlmacen, direccion, ubigeo]
+      properties:
+        nombre:
+          type: string
+          minLength: 1
+          maxLength: 100
+        codigo:
+          type: string
+          minLength: 1
+          maxLength: 20
+        codigoSunat:
+          type: string
+          pattern: '^[0-9]{4}$'
+          description: Código de establecimiento anexo; 0000 reservado al domicilio fiscal
+        esPuntoVenta:
+          type: boolean
+        esAlmacen:
+          type: boolean
+          description: Al menos una de las dos funciones debe ser true (422)
+        direccion:
+          type: string
+          minLength: 1
+          maxLength: 300
+          description: Ignorada si heredaDomicilioFiscal
+        ubigeo:
+          $ref: '#/components/schemas/Ubigeo'
+        heredaDomicilioFiscal:
+          type: boolean
+          default: false
+          description: Solo para el código 0000 (ORG-R6)
+    Establecimiento:
+      type: object
+      required:
+        - id
+        - nombre
+        - codigo
+        - codigoSunat
+        - esPuntoVenta
+        - esAlmacen
+        - direccion
+        - ubigeo
+        - heredaDomicilioFiscal
+        - activo
+        - version
+      properties:
+        id:
+          type: string
+          format: uuid
+        nombre:
+          type: string
+        codigo:
+          type: string
+        codigoSunat:
+          type: string
+          pattern: '^[0-9]{4}$'
+        esPuntoVenta:
+          type: boolean
+        esAlmacen:
+          type: boolean
+        direccion:
+          type: string
+        ubigeo:
+          $ref: '#/components/schemas/Ubigeo'
+        heredaDomicilioFiscal:
+          type: boolean
+        activo:
+          type: boolean
+        version:
+          $ref: '#/components/schemas/Version'
+    TasaImpuestoDatos:
+      type: object
+      additionalProperties: false
+      required: [codigoTributo, nombre, porcentaje, vigenteDesde, predeterminada]
+      properties:
+        codigoTributo:
+          type: string
+          minLength: 1
+          maxLength: 10
+          description: IGV, IVAP… (catálogo SUNAT 05)
+        nombre:
+          type: string
+          minLength: 1
+          maxLength: 100
+        porcentaje:
+          $ref: '#/components/schemas/Porcentaje'
+        vigenteDesde:
+          $ref: '#/components/schemas/Fecha'
+        vigenteHasta:
+          oneOf:
+            - $ref: '#/components/schemas/Fecha'
+            - type: 'null'
+        predeterminada:
+          type: boolean
+    TasaImpuesto:
+      type: object
+      required: [id, codigoTributo, nombre, porcentaje, vigenteDesde, predeterminada, version]
+      properties:
+        id:
+          type: string
+          format: uuid
+        codigoTributo:
+          type: string
+        nombre:
+          type: string
+        porcentaje:
+          $ref: '#/components/schemas/Porcentaje'
+        vigenteDesde:
+          $ref: '#/components/schemas/Fecha'
+        vigenteHasta:
+          oneOf:
+            - $ref: '#/components/schemas/Fecha'
+            - type: 'null'
+        predeterminada:
+          type: boolean
+        version:
+          $ref: '#/components/schemas/Version'
+    CierreVigencia:
+      type: object
+      additionalProperties: false
+      required: [vigenteHasta]
+      properties:
+        vigenteHasta:
+          $ref: '#/components/schemas/Fecha'
+    ModulosDatos:
+      type: object
+      additionalProperties: false
+      required: [inventario, caja, compras, promociones, facturacionElectronica]
+      properties:
+        inventario:
+          type: boolean
+        caja:
+          type: boolean
+        compras:
+          type: boolean
+        promociones:
+          type: boolean
+        facturacionElectronica:
+          type: boolean
+    ModulosEmpresa:
+      type: object
+      required: [inventario, caja, compras, promociones, facturacionElectronica, version]
+      properties:
+        inventario:
+          type: boolean
+        caja:
+          type: boolean
+        compras:
+          type: boolean
+        promociones:
+          type: boolean
+        facturacionElectronica:
+          type: boolean
+        version:
+          $ref: '#/components/schemas/Version'
+    PreferenciasDatos:
+      type: object
+      additionalProperties: false
+      required: [impresionCopias, impresionVistaPrevia, impresionFormato, mfaObligatorioAdmins, monedaPredeterminada]
+      properties:
+        impresionCopias:
+          type: integer
+          minimum: 0
+          maximum: 5
+        impresionVistaPrevia:
+          type: boolean
+        impresionFormato:
+          type: string
+          enum: [TICKET_80MM, A4]
+        mfaObligatorioAdmins:
+          type: boolean
+        monedaPredeterminada:
+          type: string
+          enum: [PEN]
+    PreferenciasEmpresa:
+      type: object
+      required:
+        - impresionCopias
+        - impresionVistaPrevia
+        - impresionFormato
+        - mfaObligatorioAdmins
+        - monedaPredeterminada
+        - version
+      properties:
+        impresionCopias:
+          type: integer
+          minimum: 0
+          maximum: 5
+        impresionVistaPrevia:
+          type: boolean
+        impresionFormato:
+          type: string
+          enum: [TICKET_80MM, A4]
+        mfaObligatorioAdmins:
+          type: boolean
+        monedaPredeterminada:
+          type: string
+          enum: [PEN]
+        version:
+          $ref: '#/components/schemas/Version'
+    Roles:
+      type: array
+      minItems: 1
+      uniqueItems: true
+      description: Roles en esta empresa (R54); no pueden superar los del actor (IDN-R4)
+      items:
+        type: string
+        pattern: '^[a-z][a-z0-9-]*$'
+    AsignacionEstablecimientos:
+      type: object
+      additionalProperties: false
+      required: [todos, ids]
+      description: Todos, o una selección de establecimientos del tenant (IDN-R6); ids vacío si todos
+      properties:
+        todos:
+          type: boolean
+        ids:
+          type: array
+          uniqueItems: true
+          items:
+            type: string
+            format: uuid
+    UsuarioCambio:
+      type: object
+      additionalProperties: false
+      required: [nombres, apellidos, roles, establecimientos]
+      properties:
+        nombres:
+          type: string
+          minLength: 1
+          maxLength: 100
+        apellidos:
+          type: string
+          minLength: 1
+          maxLength: 100
+        tipoDocumento:
+          type: [string, 'null']
+          description: Código del catálogo SUNAT 06
+        numeroDocumento:
+          type: [string, 'null']
+          maxLength: 20
+          description: Validado según el tipo de documento
+        telefono:
+          type: [string, 'null']
+          maxLength: 30
+        roles:
+          $ref: '#/components/schemas/Roles'
+        establecimientos:
+          $ref: '#/components/schemas/AsignacionEstablecimientos'
+    UsuarioNuevo:
+      type: object
+      additionalProperties: false
+      required: [email, nombres, apellidos, roles, establecimientos]
+      description: Sin contraseña; el usuario la fija desde la invitación
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        nombres:
+          type: string
+          minLength: 1
+          maxLength: 100
+        apellidos:
+          type: string
+          minLength: 1
+          maxLength: 100
+        tipoDocumento:
+          type: [string, 'null']
+          description: Código del catálogo SUNAT 06
+        numeroDocumento:
+          type: [string, 'null']
+          maxLength: 20
+          description: Validado según el tipo de documento
+        telefono:
+          type: [string, 'null']
+          maxLength: 30
+        roles:
+          $ref: '#/components/schemas/Roles'
+        establecimientos:
+          $ref: '#/components/schemas/AsignacionEstablecimientos'
+    UsuarioEmpresa:
+      type: object
+      required: [id, email, nombres, apellidos, roles, todosEstablecimientos, establecimientoIds, estado, version]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: sub del IdP
+        email:
+          type: string
+          format: email
+        nombres:
+          type: string
+        apellidos:
+          type: string
+        tipoDocumento:
+          type: [string, 'null']
+        numeroDocumento:
+          type: [string, 'null']
+        telefono:
+          type: [string, 'null']
+        roles:
+          type: array
+          items:
+            type: string
+        todosEstablecimientos:
+          type: boolean
+        establecimientoIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        estado:
+          type: string
+          enum: [PENDIENTE_IDP, INVITADO, ACTIVO, INACTIVO, FALLIDO]
+        version:
+          $ref: '#/components/schemas/Version'
+    UsuarioCreado:
+      allOf:
+        - $ref: '#/components/schemas/UsuarioEmpresa'
+        - type: object
+          required: [yaRegistradoEnIdp]
+          properties:
+            yaRegistradoEnIdp:
+              type: boolean
+              description: true si el email ya existía en el realm y se agregó como miembro con correo de aviso (R58)
+    Problema:
+      type: object
+      description: Problem Details (RFC 9457)
+      properties:
+        type:
+          type: string
+          format: uri-reference
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+          format: uri-reference
+        errors:
+          type: object
+          description: Errores por campo (422)
+          additionalProperties:
+            type: array
+            items:
+              type: string
