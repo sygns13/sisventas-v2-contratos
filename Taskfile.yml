@@ -20,6 +20,7 @@ tasks:
       - task: proto:lint
       - task: openapi:lint
       - task: esquemas:validar
+      - task: catalogos:verificar
 
   breaking:
     desc: Cambios incompatibles contra {{.BASE}} (proto y JSON Schema)
@@ -50,6 +51,12 @@ tasks:
     dir: herramientas
     cmds:
       - go run ./cmd/esquemas validar -dir ../eventos
+
+  catalogos:verificar:
+    desc: Catálogos de referencia contra su manifiesto (catalogos/catalogos.json)
+    dir: herramientas
+    cmds:
+      - go run ./cmd/catalogos verificar -dir ../catalogos
 
   esquemas:compat:
     dir: herramientas

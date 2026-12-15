@@ -1,0 +1,37 @@
+# Catálogos de referencia
+
+Datos globales (sin tenant) versionados aquí y cargados por migración en el servicio dueño
+(`03-organizacion` ORG-R7, H-ORG-09; P-ORG-04 respondida: catálogo oficial INEI vigente). Fuente, versión,
+filas y SHA-256 de cada archivo: [`catalogos.json`](catalogos.json). **No se editan a mano**: una versión
+nueva de la fuente se convierte con la herramienta, se actualiza el manifiesto y el servicio la carga con una
+migración nueva (nunca reescribiendo una ya aplicada).
+
+| Directorio | Contenido | Fuente oficial | Versión | Filas |
+|---|---|---|---|---|
+| `ubigeo-inei/` | `departamentos.csv`, `provincias.csv`, `distritos.csv` | INEI, Plataforma Nacional de Datos Abiertos: dataset "Ubigeos (Códigos de Ubicación Geográfica)", archivo `UBIGEO 2022_1891 distritos.xlsx` (copia en `ubigeo-inei/fuente/`, licencia ODbL) | UBIGEO 2022, dataset modificado el 2023-09-07 | 25 / 196 / 1 891 |
+| `sunat-06/` | `tipos-documento-identidad.csv` | SUNAT, Anexo 8 consolidado (hoja "Catálogos" de `AjustesValidacionesCPEv20261125.xlsx`, en `facturacion/docs/fuentes/`) | 2026-11-25 | 13 |
+
+## Ubigeo INEI
+
+- Codificación **INEI** (no RENIEC): es la que exige SUNAT en el XML (catálogo 13, `schemeAgencyName="PE:INEI"`).
+- La fuente solo trae el ubigeo del distrito (`IDDIST`) y los nombres; provincia y departamento son sus
+  prefijos de 4 y 2 dígitos. Nombres literales de la fuente (mayúsculas, sin tildes salvo la Ñ).
+- No incluye los distritos creados después de 2022 (p. ej. Santa Rosa de Loreto, Ley 32403 de 2025): entran
+  cuando el INEI publique una versión nueva (pregunta en `.specs/preguntas.md`).
+- Regenerar: `cd herramientas && go run ./cmd/catalogos ubigeo -xlsx "../catalogos/ubigeo-inei/fuente/<archivo>.xlsx" -out ../catalogos/ubigeo-inei`
+  y luego `go run ./cmd/catalogos sumas -dir ../catalogos/ubigeo-inei` para el manifiesto.
+
+## SUNAT catálogo 06
+
+- `codigo` y `descripcion`: literales de la fuente (incluida la errata "Contributentes").
+- `abreviatura`, `longitud_min`, `longitud_max` y `solo_digitos` no los define SUNAT: son datos propios
+  aprobados en `03-organizacion` T2. Abreviaturas tomadas del legado (`tipo_documentos.tipo`) cuando existía el
+  código. Longitudes: DNI 8 dígitos; RUC 11 dígitos; carnet de extranjería y pasaporte hasta 12 caracteres
+  alfanuméricos; el resto sin límite y alfanumérico (vacío = sin límite).
+- El código legado `11` (partida de nacimiento, borrado) no está en el catálogo vigente: lo reporta la migración (P-DAT-13).
+
+## Verificación
+
+`task catalogos:verificar` (incluida en `task lint` y en las pruebas de `herramientas`, que corren en CI): manifiesto,
+SHA-256, filas, UTF-8 sin BOM con LF, códigos con formato y jerarquía consistente, y que el CSV regenerado desde la
+fuente sea idéntico al versionado.
