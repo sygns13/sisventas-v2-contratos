@@ -17,7 +17,8 @@ migración nueva (nunca reescribiendo una ya aplicada).
 - La fuente solo trae el ubigeo del distrito (`IDDIST`) y los nombres; provincia y departamento son sus
   prefijos de 4 y 2 dígitos. Nombres literales de la fuente (mayúsculas, sin tildes salvo la Ñ).
 - No incluye los distritos creados después de 2022 (p. ej. Santa Rosa de Loreto, Ley 32403 de 2025): entran
-  cuando el INEI publique una versión nueva (pregunta en `.specs/preguntas.md`).
+  cuando el INEI publique una versión nueva, con una migración nueva en el servicio; sin inventar códigos (R184). Mientras, la
+  empresa usa el distrito del que se separó.
 - Regenerar: `cd herramientas && go run ./cmd/catalogos ubigeo -xlsx "../catalogos/ubigeo-inei/fuente/<archivo>.xlsx" -out ../catalogos/ubigeo-inei`
   y luego `go run ./cmd/catalogos sumas -dir ../catalogos/ubigeo-inei` para el manifiesto.
 
