@@ -688,7 +688,9 @@ paths:
       operationId: modificarUnidadMedida
       summary: Modificar unidad de medida
       description: |
-        Mismas validaciones que el alta. Publica `ReferenciaCatalogoActualizada`.
+        Mismas validaciones que el alta. Publica `ReferenciaCatalogoActualizada`. Si cambian el nombre, la
+        abreviatura o `codigoSunat`, en la misma transacción sube la versión de cada producto que la usa y
+        publica su `ProductoActualizado` (R328). Los documentos ya emitidos no cambian.
       x-permiso: catalogo:editar
       parameters:
         - $ref: '#/components/parameters/IfMatch'
