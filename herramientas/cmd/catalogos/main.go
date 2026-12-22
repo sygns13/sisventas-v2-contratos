@@ -2,6 +2,7 @@
 // (03-organizacion ORG-R7, P-ORG-04).
 //
 //	go run ./cmd/catalogos ubigeo -xlsx "../catalogos/ubigeo-inei/fuente/UBIGEO 2022_1891 distritos.xlsx" -out ../catalogos/ubigeo-inei
+//	go run ./cmd/catalogos unidades -xls ../catalogos/sunat-03/fuente/rec20_Rev13e_2017.xls -out ../catalogos/sunat-03
 //	go run ./cmd/catalogos sumas -dir ../catalogos/ubigeo-inei      # filas y SHA-256 para catalogos.json
 //	go run ./cmd/catalogos verificar -dir ../catalogos
 package main
@@ -36,6 +37,16 @@ func main() {
 		salir(u.Escribir(*out))
 		fmt.Printf("OK: %d departamentos, %d provincias, %d distritos en %s\n",
 			len(u.Departamentos), len(u.Provincias), len(u.Distritos), *out)
+	case "unidades":
+		xls := fl.String("xls", "", "archivo .xls de la Rec. 20 de UN/ECE")
+		out := fl.String("out", "", "directorio de salida del CSV")
+		_ = fl.Parse(os.Args[2:])
+		if *xls == "" || *out == "" {
+			uso()
+		}
+		n, err := catalogos.EscribirUnidades(*xls, *out)
+		salir(err)
+		fmt.Printf("OK: %d unidades en %s\n", n, *out)
 	case "sumas":
 		dir := fl.String("dir", "", "directorio de un catálogo")
 		_ = fl.Parse(os.Args[2:])
@@ -72,6 +83,6 @@ func salir(err error) {
 }
 
 func uso() {
-	fmt.Fprintln(os.Stderr, "uso: catalogos ubigeo -xlsx <archivo> -out <dir> | sumas -dir <dir> | verificar [-dir ../catalogos]")
+	fmt.Fprintln(os.Stderr, "uso: catalogos ubigeo -xlsx <archivo> -out <dir> | unidades -xls <archivo> -out <dir> | sumas -dir <dir> | verificar [-dir ../catalogos]")
 	os.Exit(2)
 }

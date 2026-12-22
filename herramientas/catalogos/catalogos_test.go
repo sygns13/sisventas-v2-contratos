@@ -22,6 +22,8 @@ func TestVerificarRepo(t *testing.T) {
 	// Conteos de la fuente oficial (INEI, UBIGEO 2022) y del catálogo 06.
 	for cat, esperado := range map[string]map[string]int{
 		"ubigeo-inei": {"departamentos.csv": 25, "provincias.csv": 196, "distritos.csv": 1891},
+		"sunat-03":    {"unidades-medida.csv": 2117},
+		"sunat-07":    {"afectaciones-igv.csv": 19},
 		"sunat-06":    {"tipos-documento-identidad.csv": 13},
 	} {
 		for arch, n := range esperado {
@@ -103,6 +105,14 @@ func TestVerificarDetectaCambios(t *testing.T) {
 			func(s string) string { return strings.ReplaceAll(s, "\n", "\r\n") }, "CRLF"},
 		"solo_digitos inválido": {"sunat-06/tipos-documento-identidad.csv",
 			func(s string) string { return strings.Replace(s, ",8,8,true", ",8,8,si", 1) }, "solo_digitos"},
+		"unidad activada sin aprobar": {"sunat-03/unidades-medida.csv",
+			func(s string) string {
+				return strings.Replace(s, "C62,one,one,,REC20,false", "C62,one,one,,REC20,true", 1)
+			}, "lista aprobada"},
+		"falta una unidad activa": {"sunat-03/unidades-medida.csv",
+			func(s string) string { return strings.Replace(s, "PK,PAQUETE,pack,X,REC20,true\n", "", 1) }, "20 activos"},
+		"gratuita incoherente": {"sunat-07/afectaciones-igv.csv",
+			func(s string) string { return strings.Replace(s, "1000,,false", "1000,,true", 1) }, "gratuita"},
 		"provincia inexistente": {"ubigeo-inei/distritos.csv",
 			func(s string) string { return strings.Replace(s, "010101,0101,", "010101,9901,", 1) }, "sin provincia"},
 	}
