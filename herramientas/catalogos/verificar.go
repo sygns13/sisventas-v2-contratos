@@ -136,6 +136,10 @@ func Verificar(dir string) []string {
 		switch n {
 		case "ubigeo-inei":
 			p = append(p, prefijar(n, verificarUbigeo(tablas))...)
+		case "sunat-03":
+			p = append(p, prefijar(n, verificarSunat03(tablas))...)
+		case "sunat-07":
+			p = append(p, prefijar(n, verificarSunat07(tablas))...)
 		case "sunat-06":
 			p = append(p, prefijar(n, verificarSunat06(tablas))...)
 		default:

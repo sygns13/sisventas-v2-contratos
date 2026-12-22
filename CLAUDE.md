@@ -17,7 +17,7 @@ Requiere `buf`, Go, Node (`npx`), `gitleaks` y `task` (go-task).
 - `task generate` — stubs Go, Rust (prost+tonic) y TS (protobuf-es) en `gen/` (plugins remotos de BSR; no versionado).
 - `task herramientas:test` — pruebas del comparador; una sola: `cd herramientas && go test ./esquemas -run TestComparar/enum_achicado`.
 - `task secretos` — `gitleaks detect`.
-- `task catalogos:verificar` — catálogos de referencia contra `catalogos/catalogos.json`. Convertir el ubigeo del INEI: `cd herramientas && go run ./cmd/catalogos ubigeo -xlsx <archivo> -out ../catalogos/ubigeo-inei`; filas y SHA-256 para el manifiesto: `go run ./cmd/catalogos sumas -dir <dir>`.
+- `task catalogos:verificar` — catálogos de referencia contra `catalogos/catalogos.json`. Convertir el ubigeo del INEI: `cd herramientas && go run ./cmd/catalogos ubigeo -xlsx <archivo> -out ../catalogos/ubigeo-inei`; filas y SHA-256 para el manifiesto: `go run ./cmd/catalogos sumas -dir <dir>`. Catálogo 03 desde la Rec. 20 (.xls): `go run ./cmd/catalogos unidades -xls <archivo> -out ../catalogos/sunat-03`.
 
 ## Arquitectura
 
@@ -25,7 +25,7 @@ Requiere `buf`, Go, Node (`npx`), `gitleaks` y `task` (go-task).
 - `openapi/<svc>.v1.yaml` — REST para el frontend (OpenAPI 3.1, errores RFC 9457, tenant del token). Registrar cada archivo en `redocly.yaml` (`apis`).
 - `eventos/_comun/sobre.v1.schema.json` — sobre CloudEvents (ADR-015). Tipos compartidos de un contexto en `eventos/_tipos/<ctx>.v<N>.schema.json` (los directorios `_*` solo se compilan). `eventos/<ctx>/<Evento>.v<N>.schema.json` hace `allOf` al sobre y fija `type` = `pe.sisventas.<ctx>.<Evento>.v<N>`; **ejemplo obligatorio** en `eventos/<ctx>/ejemplos/<Evento>.v<N>.json`. JSON Schema 2020-12, `format` se valida.
 - Compatibilidad de esquemas (`herramientas/esquemas`, Go): dentro de `vN` solo aditivo (propiedades opcionales, valores de enum, `$defs`, anotaciones). Rompe: quitar propiedad o esquema, tocar `required`, `type`, `format`, `pattern`, `$ref`, `const`, límites, achicar enum, cerrar `additionalProperties`. Un cambio incompatible = nuevo archivo `v<N+1>`.
-- `catalogos/` — catálogos de referencia globales (ubigeo INEI, SUNAT catálogo 06; `03-organizacion` ORG-R7): CSV UTF-8/LF + `catalogos.json` (fuente, versión, filas, SHA-256). No se editan a mano; los copia el servicio dueño (`organizacion`: `task catalogos:sync`) y los carga por migración. Ver `catalogos/README.md`.
+- `catalogos/` — catálogos de referencia globales (ubigeo INEI y SUNAT 06: `03-organizacion` ORG-R7; SUNAT 03 y 07: `04-catalogo` CAT-R8): CSV UTF-8/LF + `catalogos.json` (fuente, versión, filas, SHA-256). No se editan a mano; los copia el servicio dueño (`organizacion`, `catalogo`: `task catalogos:sync`) y los carga por migración. Ver `catalogos/README.md`.
 - `graphql/<svc>.graphql` — SDL del subgrafo (Federation v2.5); registrar cada uno en `graphql/compose.yaml`. `fixtures/calculo/` (ADR-013): vacío por ahora.
 - Contratos publicados: `ping` y `organizacion` (REST, gRPC, GraphQL, 10 eventos).
 - CI: `.github/workflows/ci.yml` llama a los flujos reutilizables de plataforma `contratos.yml@v1` (lint, pruebas, breaking contra la rama base del PR, stubs como artefacto `stubs-<sha>`) y `secrets.yml@v1` (gitleaks); versión de buf en `plataforma/versions.env` (`SV_BUF`). Si la base aún no tiene `.proto`, `buf breaking` se omite.
