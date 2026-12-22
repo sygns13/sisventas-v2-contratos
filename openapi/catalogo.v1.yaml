@@ -1,0 +1,1438 @@
+openapi: 3.1.0
+info:
+  title: sisventas v2 — catalogo
+  version: 1.0.0
+  description: |
+    Comandos REST de Catálogo (04-catalogo design §3.1; ADR-003). Las lecturas van por el subgrafo
+    GraphQL `catalogo` (design §3.3).
+
+    - El tenant sale siempre del token (CAT-R4, ADR-005); ninguna ruta ni cuerpo lleva `empresaId`.
+    - Las altas exigen `Idempotency-Key` (libs-go/idem): repetirla con el mismo cuerpo devuelve la
+      respuesta original (`Idempotent-Replayed: true`); con otro cuerpo, 422; mientras la petición
+      original sigue en curso, 409 (R198).
+    - Las modificaciones exigen `If-Match: "<version>"` (412 si la versión cambió). Las respuestas
+      con recurso llevan `ETag` con la nueva versión. `PUT` reemplaza el estado completo: un campo
+      opcional omitido queda en `null` o en su valor por defecto.
+    - Errores en RFC 9457; los 422 detallan `errors[campo]`, incluidos los duplicados (CAT-R1, CAT-R2,
+      L3), que cuentan también los registros inactivos.
+    - `x-permiso`: permiso requerido (requirements §5.1). Sin él → 403.
+    - Nada se borra: se desactiva (CAT-R4). Montos, factores y cantidades son strings decimales (ADR-013).
+    - Precios, costos y existencias no son de esta API (06, 07): enviarlos, como cualquier campo
+      desconocido, → 422.
+  license:
+    name: Propietaria
+    identifier: LicenseRef-Propietaria
+servers:
+  - url: /api/catalogo
+    description: Detrás de Traefik (mismo host que el frontend)
+security:
+  - bearer: []
+tags:
+  - name: productos
+    description: Productos y sus unidades de venta (H-CAT-01, H-CAT-03, H-CAT-04)
+  - name: categorias
+    description: Categorías (H-CAT-02)
+  - name: marcas
+    description: Marcas (H-CAT-02)
+  - name: presentaciones
+    description: Presentaciones (H-CAT-02)
+  - name: unidades-medida
+    description: Unidades de medida con código SUNAT (H-CAT-02, CAT-R8)
+paths:
+  /productos:
+    post:
+      tags: [productos]
+      operationId: crearProducto
+      summary: Crear producto
+      description: |
+        Valida CAT-R1 (código y códigos de barras únicos), CAT-R2 (nombre + categoría + marca + presentación),
+        CAT-R3 (exactamente una unidad base, con factor 1) y CAT-R8 (afectación IGV del catálogo 07). Los
+        maestros deben existir y estar activos. Se crea siempre un bien (CAT-R9). Publica `ProductoRegistrado`.
+      x-permiso: catalogo:editar
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductoAlta'
+            examples:
+              papel:
+                $ref: '#/components/examples/ProductoAlta'
+              conIsc:
+                $ref: '#/components/examples/ProductoAltaIsc'
+      responses:
+        '201':
+          description: Producto creado
+          headers:
+            Location:
+              description: URL del recurso creado
+              schema:
+                type: string
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Producto'
+              examples:
+                papel:
+                  $ref: '#/components/examples/Producto'
+        '400':
+          $ref: '#/components/responses/Problema'
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '409':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaValidacion'
+  /productos/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdRecurso'
+    put:
+      tags: [productos]
+      operationId: modificarProducto
+      summary: Modificar producto
+      description: |
+        Mismas validaciones que el alta. No cambia las unidades: van por `PUT /productos/{id}/unidades`.
+        Cambiar `controlaLotes` consulta a Inventario (CAT-R7): con existencias o movimientos → 422; si
+        Inventario no responde → 503 y no se guarda nada. Publica `ProductoActualizado`.
+      x-permiso: catalogo:editar
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductoCambio'
+            examples:
+              papel:
+                $ref: '#/components/examples/ProductoCambio'
+      responses:
+        '200':
+          description: Producto modificado
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Producto'
+              examples:
+                papel:
+                  $ref: '#/components/examples/ProductoModificado'
+        '400':
+          $ref: '#/components/responses/Problema'
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '404':
+          $ref: '#/components/responses/Problema'
+        '412':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaValidacion'
+        '503':
+          $ref: '#/components/responses/Problema'
+  /productos/{id}/unidades:
+    parameters:
+      - $ref: '#/components/parameters/IdRecurso'
+    put:
+      tags: [productos]
+      operationId: reemplazarUnidadesProducto
+      summary: Reemplazar las unidades de venta
+      description: |
+        Lista completa: el servidor calcula la diferencia por `unidadMedidaId` (única por producto) y conserva
+        los ids. Una unidad omitida se desactiva, y al volver a enviarla se reactiva; omitir la unidad base
+        actual → 422. Cambiar la unidad base o un factor consulta a
+        Inventario (CAT-R7): con movimientos → 422; si Inventario no responde → 503 y no se guarda nada.
+
+        `If-Match` lleva la versión del **producto**, que sube con el cambio. Publica `ProductoActualizado` y
+        `UnidadVentaProductoActualizada` con la misma versión.
+      x-permiso: catalogo:editar
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UnidadesCambio'
+            examples:
+              paqueteYCaja:
+                $ref: '#/components/examples/UnidadesCambio'
+      responses:
+        '200':
+          description: Unidades guardadas
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Producto'
+              examples:
+                papel:
+                  $ref: '#/components/examples/ProductoModificado'
+        '400':
+          $ref: '#/components/responses/Problema'
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '404':
+          $ref: '#/components/responses/Problema'
+        '412':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaValidacion'
+        '503':
+          $ref: '#/components/responses/Problema'
+  /productos/{id}/activar:
+    parameters:
+      - $ref: '#/components/parameters/IdRecurso'
+    post:
+      tags: [productos]
+      operationId: activarProducto
+      summary: Activar producto
+      description: |
+        Publica `ProductoActualizado`. 422 si usa un maestro inactivo (CAT-R6).
+      x-permiso: catalogo:editar
+      responses:
+        '204':
+          description: Activado (idempotente)
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '404':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaValidacion'
+  /productos/{id}/desactivar:
+    parameters:
+      - $ref: '#/components/parameters/IdRecurso'
+    post:
+      tags: [productos]
+      operationId: desactivarProducto
+      summary: Desactivar producto
+      description: |
+        Deja de aceptarse en documentos nuevos (CAT-R5); el histórico no cambia. Se permite con existencias.
+        Publica `ProductoDadoDeBaja`.
+      x-permiso: catalogo:editar
+      responses:
+        '204':
+          description: Desactivado (idempotente)
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '404':
+          $ref: '#/components/responses/Problema'
+  /categorias:
+    post:
+      tags: [categorias]
+      operationId: crearCategoria
+      summary: Crear categoría
+      description: |
+        Nombre único por tenant (L3).
+        Publica `ReferenciaCatalogoActualizada`.
+      x-permiso: catalogo:editar
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MaestroDatos'
+            examples:
+              categoria:
+                $ref: '#/components/examples/CategoriaDatos'
+      responses:
+        '201':
+          description: Categoría creada
+          headers:
+            Location:
+              description: URL del recurso creado
+              schema:
+                type: string
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Maestro'
+              examples:
+                categoria:
+                  $ref: '#/components/examples/Categoria'
+        '400':
+          $ref: '#/components/responses/Problema'
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '409':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaValidacion'
+  /categorias/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdRecurso'
+    put:
+      tags: [categorias]
+      operationId: modificarCategoria
+      summary: Modificar categoría
+      description: |
+        Mismas validaciones que el alta. Publica `ReferenciaCatalogoActualizada`.
+      x-permiso: catalogo:editar
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MaestroDatos'
+            examples:
+              categoria:
+                $ref: '#/components/examples/CategoriaDatos'
+      responses:
+        '200':
+          description: Categoría modificada
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Maestro'
+              examples:
+                categoria:
+                  $ref: '#/components/examples/Categoria'
+        '400':
+          $ref: '#/components/responses/Problema'
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '404':
+          $ref: '#/components/responses/Problema'
+        '412':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaValidacion'
+  /categorias/{id}/activar:
+    parameters:
+      - $ref: '#/components/parameters/IdRecurso'
+    post:
+      tags: [categorias]
+      operationId: activarCategoria
+      summary: Activar categoría
+      description: |
+        Publica `ReferenciaCatalogoActualizada`.
+      x-permiso: catalogo:editar
+      responses:
+        '204':
+          description: Activada (idempotente)
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '404':
+          $ref: '#/components/responses/Problema'
+  /categorias/{id}/desactivar:
+    parameters:
+      - $ref: '#/components/parameters/IdRecurso'
+    post:
+      tags: [categorias]
+      operationId: desactivarCategoria
+      summary: Desactivar categoría
+      description: |
+        422 con `productosActivos` si la usan productos activos (CAT-R6). Publica `ReferenciaCatalogoActualizada`.
+      x-permiso: catalogo:editar
+      responses:
+        '204':
+          description: Desactivada (idempotente)
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '404':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaMaestroEnUso'
+  /marcas:
+    post:
+      tags: [marcas]
+      operationId: crearMarca
+      summary: Crear marca
+      description: |
+        Nombre único por tenant (L3).
+        Publica `ReferenciaCatalogoActualizada`.
+      x-permiso: catalogo:editar
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MaestroDatos'
+            examples:
+              marca:
+                $ref: '#/components/examples/MarcaDatos'
+      responses:
+        '201':
+          description: Marca creada
+          headers:
+            Location:
+              description: URL del recurso creado
+              schema:
+                type: string
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Maestro'
+              examples:
+                marca:
+                  $ref: '#/components/examples/Marca'
+        '400':
+          $ref: '#/components/responses/Problema'
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '409':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaValidacion'
+  /marcas/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdRecurso'
+    put:
+      tags: [marcas]
+      operationId: modificarMarca
+      summary: Modificar marca
+      description: |
+        Mismas validaciones que el alta. Publica `ReferenciaCatalogoActualizada`.
+      x-permiso: catalogo:editar
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MaestroDatos'
+            examples:
+              marca:
+                $ref: '#/components/examples/MarcaDatos'
+      responses:
+        '200':
+          description: Marca modificada
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Maestro'
+              examples:
+                marca:
+                  $ref: '#/components/examples/Marca'
+        '400':
+          $ref: '#/components/responses/Problema'
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '404':
+          $ref: '#/components/responses/Problema'
+        '412':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaValidacion'
+  /marcas/{id}/activar:
+    parameters:
+      - $ref: '#/components/parameters/IdRecurso'
+    post:
+      tags: [marcas]
+      operationId: activarMarca
+      summary: Activar marca
+      description: |
+        Publica `ReferenciaCatalogoActualizada`.
+      x-permiso: catalogo:editar
+      responses:
+        '204':
+          description: Activada (idempotente)
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '404':
+          $ref: '#/components/responses/Problema'
+  /marcas/{id}/desactivar:
+    parameters:
+      - $ref: '#/components/parameters/IdRecurso'
+    post:
+      tags: [marcas]
+      operationId: desactivarMarca
+      summary: Desactivar marca
+      description: |
+        422 con `productosActivos` si la usan productos activos (CAT-R6). Publica `ReferenciaCatalogoActualizada`.
+      x-permiso: catalogo:editar
+      responses:
+        '204':
+          description: Desactivada (idempotente)
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '404':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaMaestroEnUso'
+  /presentaciones:
+    post:
+      tags: [presentaciones]
+      operationId: crearPresentacion
+      summary: Crear presentación
+      description: |
+        Nombre único por tenant (L3).
+        Publica `ReferenciaCatalogoActualizada`.
+      x-permiso: catalogo:editar
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MaestroDatos'
+            examples:
+              presentacion:
+                $ref: '#/components/examples/PresentacionDatos'
+      responses:
+        '201':
+          description: Presentación creada
+          headers:
+            Location:
+              description: URL del recurso creado
+              schema:
+                type: string
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Maestro'
+              examples:
+                presentacion:
+                  $ref: '#/components/examples/Presentacion'
+        '400':
+          $ref: '#/components/responses/Problema'
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '409':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaValidacion'
+  /presentaciones/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdRecurso'
+    put:
+      tags: [presentaciones]
+      operationId: modificarPresentacion
+      summary: Modificar presentación
+      description: |
+        Mismas validaciones que el alta. Publica `ReferenciaCatalogoActualizada`.
+      x-permiso: catalogo:editar
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MaestroDatos'
+            examples:
+              presentacion:
+                $ref: '#/components/examples/PresentacionDatos'
+      responses:
+        '200':
+          description: Presentación modificada
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Maestro'
+              examples:
+                presentacion:
+                  $ref: '#/components/examples/Presentacion'
+        '400':
+          $ref: '#/components/responses/Problema'
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '404':
+          $ref: '#/components/responses/Problema'
+        '412':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaValidacion'
+  /presentaciones/{id}/activar:
+    parameters:
+      - $ref: '#/components/parameters/IdRecurso'
+    post:
+      tags: [presentaciones]
+      operationId: activarPresentacion
+      summary: Activar presentación
+      description: |
+        Publica `ReferenciaCatalogoActualizada`.
+      x-permiso: catalogo:editar
+      responses:
+        '204':
+          description: Activada (idempotente)
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '404':
+          $ref: '#/components/responses/Problema'
+  /presentaciones/{id}/desactivar:
+    parameters:
+      - $ref: '#/components/parameters/IdRecurso'
+    post:
+      tags: [presentaciones]
+      operationId: desactivarPresentacion
+      summary: Desactivar presentación
+      description: |
+        422 con `productosActivos` si la usan productos activos (CAT-R6). Publica `ReferenciaCatalogoActualizada`.
+      x-permiso: catalogo:editar
+      responses:
+        '204':
+          description: Desactivada (idempotente)
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '404':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaMaestroEnUso'
+  /unidades-medida:
+    post:
+      tags: [unidades-medida]
+      operationId: crearUnidadMedida
+      summary: Crear unidad de medida
+      description: |
+        Nombre y abreviatura únicos por tenant (L3); `codigoSunat` activo en el catálogo 03 (CAT-R8).
+        Publica `ReferenciaCatalogoActualizada`.
+      x-permiso: catalogo:editar
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UnidadMedidaDatos'
+            examples:
+              unidadMedida:
+                $ref: '#/components/examples/UnidadMedidaDatos'
+      responses:
+        '201':
+          description: Unidad de medida creada
+          headers:
+            Location:
+              description: URL del recurso creado
+              schema:
+                type: string
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnidadMedida'
+              examples:
+                unidadMedida:
+                  $ref: '#/components/examples/UnidadMedida'
+        '400':
+          $ref: '#/components/responses/Problema'
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '409':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaValidacion'
+  /unidades-medida/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdRecurso'
+    put:
+      tags: [unidades-medida]
+      operationId: modificarUnidadMedida
+      summary: Modificar unidad de medida
+      description: |
+        Mismas validaciones que el alta. Publica `ReferenciaCatalogoActualizada`. Si cambian el nombre, la
+        abreviatura o `codigoSunat`, en la misma transacción sube la versión de cada producto que la usa y
+        publica su `ProductoActualizado` (R328). Los documentos ya emitidos no cambian.
+      x-permiso: catalogo:editar
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UnidadMedidaDatos'
+            examples:
+              unidadMedida:
+                $ref: '#/components/examples/UnidadMedidaDatos'
+      responses:
+        '200':
+          description: Unidad de medida modificada
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnidadMedida'
+              examples:
+                unidadMedida:
+                  $ref: '#/components/examples/UnidadMedida'
+        '400':
+          $ref: '#/components/responses/Problema'
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '404':
+          $ref: '#/components/responses/Problema'
+        '412':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaValidacion'
+  /unidades-medida/{id}/activar:
+    parameters:
+      - $ref: '#/components/parameters/IdRecurso'
+    post:
+      tags: [unidades-medida]
+      operationId: activarUnidadMedida
+      summary: Activar unidad de medida
+      description: |
+        Publica `ReferenciaCatalogoActualizada`.
+      x-permiso: catalogo:editar
+      responses:
+        '204':
+          description: Activada (idempotente)
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '404':
+          $ref: '#/components/responses/Problema'
+  /unidades-medida/{id}/desactivar:
+    parameters:
+      - $ref: '#/components/parameters/IdRecurso'
+    post:
+      tags: [unidades-medida]
+      operationId: desactivarUnidadMedida
+      summary: Desactivar unidad de medida
+      description: |
+        422 con `productosActivos` si la usan productos activos (CAT-R6). Publica `ReferenciaCatalogoActualizada`.
+      x-permiso: catalogo:editar
+      responses:
+        '204':
+          description: Desactivada (idempotente)
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '404':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaMaestroEnUso'
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: |
+        Clave de idempotencia del alta (libs-go/idem). Misma clave y mismo cuerpo → respuesta original;
+        otro cuerpo → 422; original en curso → 409.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 128
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      description: Versión conocida del recurso, entre comillas (p. ej. `"3"`); 412 si cambió
+      schema:
+        type: string
+        pattern: '^"[1-9][0-9]*"$'
+    IdRecurso:
+      name: id
+      in: path
+      required: true
+      description: UUIDv7 del recurso del tenant del token (de otro tenant → 404)
+      schema:
+        type: string
+        format: uuid
+  headers:
+    ETag:
+      description: Nueva versión del recurso, entre comillas
+      schema:
+        type: string
+        pattern: '^"[1-9][0-9]*"$'
+  responses:
+    Problema:
+      description: Error (RFC 9457)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problema'
+    ProblemaValidacion:
+      description: Error de validación (RFC 9457 con errores por campo)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problema'
+          examples:
+            duplicado:
+              value:
+                type: about:blank
+                title: Datos inválidos
+                status: 422
+                detail: Revise los campos marcados
+                errors:
+                  codigo: [Ya existe un producto con ese código]
+                  'unidades[0].codigoBarras': [Ya lo usa otro producto]
+    ProblemaMaestroEnUso:
+      description: Lo usan productos activos (CAT-R6)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemaMaestroEnUso'
+          examples:
+            enUso:
+              value:
+                type: about:blank
+                title: En uso
+                status: 422
+                detail: Lo usan 12 productos activos
+                productosActivos: 12
+  examples:
+    ProductoAlta:
+      value:
+        codigo: PAP-A4-75
+        nombre: Papel bond A4 75 g
+        descripcion: null
+        categoriaId: 01938f00-0000-7000-8000-0000000c0001
+        marcaId: 01938f00-0000-7000-8000-0000000c0101
+        presentacionId: null
+        afectacionIgv: '10'
+        codigoTasa: null
+        isc: null
+        icbper: false
+        codigoProductoSunat: null
+        controlaLotes: false
+        stockMinimo: '20'
+        ubicacion: Pasillo 3
+        unidades:
+          - unidadMedidaId: 01938f00-0000-7000-8000-0000000c0302
+            factor: '1'
+            esBase: true
+            codigoBarras: '7750000000011'
+    ProductoAltaIsc:
+      value:
+        codigo: CER-620
+        nombre: Cerveza 620 ml
+        descripcion: null
+        categoriaId: 01938f00-0000-7000-8000-0000000c0002
+        marcaId: null
+        presentacionId: null
+        afectacionIgv: '10'
+        codigoTasa: null
+        isc:
+          sistema: '02'
+          monto: '2.25'
+        icbper: false
+        codigoProductoSunat: null
+        controlaLotes: false
+        stockMinimo: '20'
+        ubicacion: null
+        unidades:
+          - unidadMedidaId: 01938f00-0000-7000-8000-0000000c0303
+            factor: '1'
+            esBase: true
+    ProductoCambio:
+      value:
+        codigo: PAP-A4-75
+        nombre: Papel bond A4 75 g
+        descripcion: null
+        categoriaId: 01938f00-0000-7000-8000-0000000c0001
+        marcaId: 01938f00-0000-7000-8000-0000000c0101
+        presentacionId: null
+        afectacionIgv: '10'
+        codigoTasa: null
+        isc: null
+        icbper: false
+        codigoProductoSunat: null
+        controlaLotes: false
+        stockMinimo: '20'
+        ubicacion: Pasillo 3
+    Producto:
+      value:
+        id: 01938f00-0000-7000-8000-0000000d0001
+        codigo: PAP-A4-75
+        nombre: Papel bond A4 75 g
+        descripcion: null
+        categoriaId: 01938f00-0000-7000-8000-0000000c0001
+        marcaId: 01938f00-0000-7000-8000-0000000c0101
+        presentacionId: null
+        afectacionIgv: '10'
+        codigoTasa: null
+        isc: null
+        icbper: false
+        codigoProductoSunat: null
+        controlaLotes: false
+        stockMinimo: '20'
+        ubicacion: Pasillo 3
+        tipoItem: BIEN
+        activo: true
+        version: 1
+        unidades:
+          - id: 01938f00-0000-7000-8000-0000000d0101
+            unidadMedidaId: 01938f00-0000-7000-8000-0000000c0302
+            nombre: Paquete
+            abreviatura: PQT
+            codigoUnidadSunat: PK
+            factor: '1'
+            esBase: true
+            codigoBarras: '7750000000011'
+            activo: true
+    ProductoModificado:
+      value:
+        id: 01938f00-0000-7000-8000-0000000d0001
+        codigo: PAP-A4-75
+        nombre: Papel bond A4 75 g
+        descripcion: null
+        categoriaId: 01938f00-0000-7000-8000-0000000c0001
+        marcaId: 01938f00-0000-7000-8000-0000000c0101
+        presentacionId: null
+        afectacionIgv: '10'
+        codigoTasa: null
+        isc: null
+        icbper: false
+        codigoProductoSunat: null
+        controlaLotes: false
+        stockMinimo: '20'
+        ubicacion: Pasillo 3
+        tipoItem: BIEN
+        activo: true
+        version: 2
+        unidades:
+          - id: 01938f00-0000-7000-8000-0000000d0101
+            unidadMedidaId: 01938f00-0000-7000-8000-0000000c0302
+            nombre: Paquete
+            abreviatura: PQT
+            codigoUnidadSunat: PK
+            factor: '1'
+            esBase: true
+            codigoBarras: '7750000000011'
+            activo: true
+          - id: 01938f00-0000-7000-8000-0000000d0102
+            unidadMedidaId: 01938f00-0000-7000-8000-0000000c0301
+            nombre: Caja x 10
+            abreviatura: CJ10
+            codigoUnidadSunat: BX
+            factor: '10'
+            esBase: false
+            codigoBarras: '7750000000028'
+            activo: true
+    UnidadesCambio:
+      value:
+        unidades:
+          - unidadMedidaId: 01938f00-0000-7000-8000-0000000c0302
+            factor: '1'
+            esBase: true
+            codigoBarras: '7750000000011'
+          - unidadMedidaId: 01938f00-0000-7000-8000-0000000c0301
+            factor: '10'
+            esBase: false
+            codigoBarras: '7750000000028'
+    UnidadMedidaDatos:
+      value:
+        nombre: Caja x 10
+        abreviatura: CJ10
+        codigoSunat: BX
+        factorSugerido: '10'
+    UnidadMedida:
+      value:
+        id: 01938f00-0000-7000-8000-0000000c0301
+        nombre: Caja x 10
+        abreviatura: CJ10
+        codigoSunat: BX
+        factorSugerido: '10'
+        activo: true
+        version: 1
+    CategoriaDatos:
+      value:
+        nombre: Papelería
+    Categoria:
+      value:
+        id: 01938f00-0000-7000-8000-0000000c0001
+        nombre: Papelería
+        activo: true
+        version: 1
+    MarcaDatos:
+      value:
+        nombre: Andina
+    Marca:
+      value:
+        id: 01938f00-0000-7000-8000-0000000c0101
+        nombre: Andina
+        activo: true
+        version: 1
+    PresentacionDatos:
+      value:
+        nombre: Botella
+    Presentacion:
+      value:
+        id: 01938f00-0000-7000-8000-0000000c0201
+        nombre: Botella
+        activo: true
+        version: 1
+  schemas:
+    Version:
+      type: integer
+      minimum: 1
+      description: Versión para concurrencia optimista (ETag / If-Match)
+    Decimal:
+      type: string
+      pattern: '^(0|[1-9][0-9]{0,11})(\.[0-9]{1,6})?$'
+      description: Decimal ≥ 0 como string, hasta 6 decimales (ADR-013)
+    DecimalPositivo:
+      type: string
+      pattern: '^(0|[1-9][0-9]{0,11})(\.[0-9]{1,6})?$'
+      not:
+        pattern: '^0(\.0+)?$'
+      description: Decimal > 0 como string, hasta 6 decimales (ADR-013)
+    Porcentaje:
+      type: string
+      pattern: '^(100(\.0{1,6})?|[1-9]?[0-9](\.[0-9]{1,6})?)$'
+      not:
+        pattern: '^0(\.0+)?$'
+      description: Porcentaje como string, 0 < p ≤ 100, hasta 6 decimales (ADR-013)
+    CodigoUnidadSunat:
+      type: string
+      pattern: '^[0-9A-Z]{2,3}$'
+      description: Código del catálogo SUNAT 03 (CAT-R8)
+    IscPorcentual:
+      type: object
+      description: ISC por porcentaje (P-SUN-22)
+      additionalProperties: false
+      required: [sistema, tasa]
+      properties:
+        sistema:
+          type: string
+          enum: ['01', '03']
+          description: 'Catálogo SUNAT 08: 01 al valor, 03 precio de venta al público'
+        tasa:
+          $ref: '#/components/schemas/Porcentaje'
+    IscMontoFijo:
+      type: object
+      description: ISC por monto fijo en soles por unidad base (P-SUN-22)
+      additionalProperties: false
+      required: [sistema, monto]
+      properties:
+        sistema:
+          type: string
+          enum: ['02']
+          description: 'Catálogo SUNAT 08: 02 monto fijo'
+        monto:
+          $ref: '#/components/schemas/DecimalPositivo'
+    ProductoUnidadDatos:
+      type: object
+      description: Unidad de venta; `factor` = unidades base que contiene
+      additionalProperties: false
+      required: [unidadMedidaId, factor]
+      properties:
+        unidadMedidaId:
+          type: string
+          format: uuid
+        factor:
+          $ref: '#/components/schemas/DecimalPositivo'
+        esBase:
+          type: boolean
+          default: false
+        codigoBarras:
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 50
+          description: Único por tenant, sin distinguir mayúsculas (CAT-R1)
+    ProductoAlta:
+      type: object
+      additionalProperties: false
+      required: [codigo, nombre, categoriaId, afectacionIgv, unidades]
+      properties:
+        codigo:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Único por tenant, sin distinguir mayúsculas (CAT-R1)
+        nombre:
+          type: string
+          minLength: 1
+          maxLength: 150
+        descripcion:
+          type: [string, 'null']
+          maxLength: 500
+        categoriaId:
+          type: string
+          format: uuid
+        marcaId:
+          type: [string, 'null']
+          format: uuid
+        presentacionId:
+          type: [string, 'null']
+          format: uuid
+        afectacionIgv:
+          type: string
+          pattern: '^[0-9]{2}$'
+          description: Código del catálogo SUNAT 07 (CAT-R8)
+        codigoTasa:
+          type: [string, 'null']
+          minLength: 1
+          description: Nombre de una tasa de Organización; null = predeterminada del tenant (P-IGV-01)
+        isc:
+          description: null = no afecto a ISC
+          oneOf:
+            - $ref: '#/components/schemas/IscPorcentual'
+            - $ref: '#/components/schemas/IscMontoFijo'
+            - type: 'null'
+        icbper:
+          type: boolean
+          default: false
+          description: Afecto a ICBPER; el monto lo calcula Precios
+        codigoProductoSunat:
+          type: [string, 'null']
+          minLength: 1
+          description: Catálogo SUNAT 25 (formato por verificar en 11-facturacion-sunat)
+        controlaLotes:
+          type: boolean
+          default: false
+          description: No cambia si Inventario reporta existencias o movimientos (CAT-R7)
+        stockMinimo:
+          description: En unidad base
+          oneOf:
+            - $ref: '#/components/schemas/Decimal'
+            - type: 'null'
+        ubicacion:
+          type: [string, 'null']
+          maxLength: 100
+        unidades:
+          type: array
+          minItems: 1
+          description: Exactamente una con `esBase` = true y factor 1 (CAT-R3); sin repetir `unidadMedidaId`
+          items:
+            $ref: '#/components/schemas/ProductoUnidadDatos'
+    ProductoCambio:
+      type: object
+      additionalProperties: false
+      required: [codigo, nombre, categoriaId, afectacionIgv]
+      properties:
+        codigo:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Único por tenant, sin distinguir mayúsculas (CAT-R1)
+        nombre:
+          type: string
+          minLength: 1
+          maxLength: 150
+        descripcion:
+          type: [string, 'null']
+          maxLength: 500
+        categoriaId:
+          type: string
+          format: uuid
+        marcaId:
+          type: [string, 'null']
+          format: uuid
+        presentacionId:
+          type: [string, 'null']
+          format: uuid
+        afectacionIgv:
+          type: string
+          pattern: '^[0-9]{2}$'
+          description: Código del catálogo SUNAT 07 (CAT-R8)
+        codigoTasa:
+          type: [string, 'null']
+          minLength: 1
+          description: Nombre de una tasa de Organización; null = predeterminada del tenant (P-IGV-01)
+        isc:
+          description: null = no afecto a ISC
+          oneOf:
+            - $ref: '#/components/schemas/IscPorcentual'
+            - $ref: '#/components/schemas/IscMontoFijo'
+            - type: 'null'
+        icbper:
+          type: boolean
+          default: false
+          description: Afecto a ICBPER; el monto lo calcula Precios
+        codigoProductoSunat:
+          type: [string, 'null']
+          minLength: 1
+          description: Catálogo SUNAT 25 (formato por verificar en 11-facturacion-sunat)
+        controlaLotes:
+          type: boolean
+          default: false
+          description: No cambia si Inventario reporta existencias o movimientos (CAT-R7)
+        stockMinimo:
+          description: En unidad base
+          oneOf:
+            - $ref: '#/components/schemas/Decimal'
+            - type: 'null'
+        ubicacion:
+          type: [string, 'null']
+          maxLength: 100
+    UnidadesCambio:
+      type: object
+      additionalProperties: false
+      required: [unidades]
+      properties:
+        unidades:
+          type: array
+          minItems: 1
+          description: Exactamente una con `esBase` = true y factor 1 (CAT-R3); sin repetir `unidadMedidaId`
+          items:
+            $ref: '#/components/schemas/ProductoUnidadDatos'
+    ProductoUnidad:
+      type: object
+      required: [id, unidadMedidaId, nombre, abreviatura, codigoUnidadSunat, factor, esBase, activo]
+      properties:
+        id:
+          type: string
+          format: uuid
+        unidadMedidaId:
+          type: string
+          format: uuid
+        factor:
+          $ref: '#/components/schemas/DecimalPositivo'
+        esBase:
+          type: boolean
+        codigoBarras:
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 50
+          description: Único por tenant, sin distinguir mayúsculas (CAT-R1)
+        nombre:
+          type: string
+          description: Nombre de la unidad de medida
+        abreviatura:
+          type: string
+        codigoUnidadSunat:
+          $ref: '#/components/schemas/CodigoUnidadSunat'
+        activo:
+          type: boolean
+    Producto:
+      type: object
+      required: [id, codigo, nombre, tipoItem, categoriaId, afectacionIgv, icbper, controlaLotes, activo, version, unidades]
+      properties:
+        id:
+          type: string
+          format: uuid
+        codigo:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Único por tenant, sin distinguir mayúsculas (CAT-R1)
+        nombre:
+          type: string
+          minLength: 1
+          maxLength: 150
+        descripcion:
+          type: [string, 'null']
+          maxLength: 500
+        categoriaId:
+          type: string
+          format: uuid
+        marcaId:
+          type: [string, 'null']
+          format: uuid
+        presentacionId:
+          type: [string, 'null']
+          format: uuid
+        afectacionIgv:
+          type: string
+          pattern: '^[0-9]{2}$'
+          description: Código del catálogo SUNAT 07 (CAT-R8)
+        codigoTasa:
+          type: [string, 'null']
+          minLength: 1
+          description: Nombre de una tasa de Organización; null = predeterminada del tenant (P-IGV-01)
+        isc:
+          description: null = no afecto a ISC
+          oneOf:
+            - $ref: '#/components/schemas/IscPorcentual'
+            - $ref: '#/components/schemas/IscMontoFijo'
+            - type: 'null'
+        icbper:
+          type: boolean
+          description: Afecto a ICBPER; el monto lo calcula Precios
+        codigoProductoSunat:
+          type: [string, 'null']
+          minLength: 1
+          description: Catálogo SUNAT 25 (formato por verificar en 11-facturacion-sunat)
+        controlaLotes:
+          type: boolean
+          description: No cambia si Inventario reporta existencias o movimientos (CAT-R7)
+        stockMinimo:
+          description: En unidad base
+          oneOf:
+            - $ref: '#/components/schemas/Decimal'
+            - type: 'null'
+        ubicacion:
+          type: [string, 'null']
+          maxLength: 100
+        tipoItem:
+          type: string
+          enum: [BIEN, SERVICIO]
+          description: SERVICIO está reservado (CAT-R9)
+        activo:
+          type: boolean
+        version:
+          $ref: '#/components/schemas/Version'
+        unidades:
+          type: array
+          description: Todas, activas o no
+          items:
+            $ref: '#/components/schemas/ProductoUnidad'
+    MaestroDatos:
+      type: object
+      description: Categoría, marca o presentación
+      additionalProperties: false
+      required: [nombre]
+      properties:
+        nombre:
+          type: string
+          minLength: 1
+          maxLength: 250
+    Maestro:
+      type: object
+      description: Categoría, marca o presentación
+      required: [id, nombre, activo, version]
+      properties:
+        id:
+          type: string
+          format: uuid
+        nombre:
+          type: string
+        activo:
+          type: boolean
+        version:
+          $ref: '#/components/schemas/Version'
+    UnidadMedidaDatos:
+      type: object
+      additionalProperties: false
+      required: [nombre, abreviatura, codigoSunat]
+      properties:
+        nombre:
+          type: string
+          minLength: 1
+          maxLength: 200
+        abreviatura:
+          type: string
+          minLength: 1
+          maxLength: 45
+        codigoSunat:
+          $ref: '#/components/schemas/CodigoUnidadSunat'
+        factorSugerido:
+          description: Se propone al asignar la unidad a un producto
+          oneOf:
+            - $ref: '#/components/schemas/DecimalPositivo'
+            - type: 'null'
+    UnidadMedida:
+      type: object
+      required: [id, nombre, abreviatura, codigoSunat, activo, version]
+      properties:
+        id:
+          type: string
+          format: uuid
+        nombre:
+          type: string
+          minLength: 1
+          maxLength: 200
+        abreviatura:
+          type: string
+          minLength: 1
+          maxLength: 45
+        codigoSunat:
+          $ref: '#/components/schemas/CodigoUnidadSunat'
+        factorSugerido:
+          description: Se propone al asignar la unidad a un producto
+          oneOf:
+            - $ref: '#/components/schemas/DecimalPositivo'
+            - type: 'null'
+        activo:
+          type: boolean
+        version:
+          $ref: '#/components/schemas/Version'
+    Problema:
+      type: object
+      description: Problem Details (RFC 9457)
+      properties:
+        type:
+          type: string
+          format: uri-reference
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+          format: uri-reference
+        errors:
+          type: object
+          description: Errores por campo (422)
+          additionalProperties:
+            type: array
+            items:
+              type: string
+    ProblemaMaestroEnUso:
+      allOf:
+        - $ref: '#/components/schemas/Problema'
+        - type: object
+          required: [productosActivos]
+          properties:
+            productosActivos:
+              type: integer
+              minimum: 1
+              description: Productos activos que lo usan (CAT-R6)
