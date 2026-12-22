@@ -27,7 +27,7 @@ Requiere `buf`, Go, Node (`npx`), `gitleaks` y `task` (go-task).
 - Compatibilidad de esquemas (`herramientas/esquemas`, Go): dentro de `vN` solo aditivo (propiedades opcionales, valores de enum, `$defs`, anotaciones). Rompe: quitar propiedad o esquema, tocar `required`, `type`, `format`, `pattern`, `$ref`, `const`, límites, achicar enum, cerrar `additionalProperties`. Un cambio incompatible = nuevo archivo `v<N+1>`.
 - `catalogos/` — catálogos de referencia globales (ubigeo INEI y SUNAT 06: `03-organizacion` ORG-R7; SUNAT 03 y 07: `04-catalogo` CAT-R8): CSV UTF-8/LF + `catalogos.json` (fuente, versión, filas, SHA-256). No se editan a mano; los copia el servicio dueño (`organizacion`, `catalogo`: `task catalogos:sync`) y los carga por migración. Ver `catalogos/README.md`.
 - `graphql/<svc>.graphql` — SDL del subgrafo (Federation v2.5); registrar cada uno en `graphql/compose.yaml`. `fixtures/calculo/` (ADR-013): vacío por ahora.
-- Contratos publicados: `ping` y `organizacion` (REST, gRPC, GraphQL, 10 eventos).
+- Contratos publicados: `ping`, `organizacion` (REST, gRPC, GraphQL, 10 eventos) y `catalogo` (REST, gRPC, GraphQL, 6 eventos).
 - CI: `.github/workflows/ci.yml` llama a los flujos reutilizables de plataforma `contratos.yml@v1` (lint, pruebas, breaking contra la rama base del PR, stubs como artefacto `stubs-<sha>`) y `secrets.yml@v1` (gitleaks); versión de buf en `plataforma/versions.env` (`SV_BUF`). Si la base aún no tiene `.proto`, `buf breaking` se omite.
 
 ## Reglas de oro

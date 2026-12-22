@@ -6,3 +6,7 @@ subgraphs:
     routing_url: http://organizacion:8080/graphql
     schema:
       file: ./organizacion.graphql
+  - name: catalogo
+    routing_url: http://catalogo:8080/graphql
+    schema:
+      file: ./catalogo.graphql

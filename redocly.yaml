@@ -4,6 +4,8 @@ apis:
     root: openapi/ping.v1.yaml
   organizacion@v1:
     root: openapi/organizacion.v1.yaml
+  catalogo@v1:
+    root: openapi/catalogo.v1.yaml
 extends:
   - recommended
 rules:
