@@ -1,0 +1,1060 @@
+openapi: 3.1.0
+info:
+  title: sisventas v2 — precios y promociones
+  version: 1.0.0
+  description: |
+    Comandos REST de Precios y promociones (06-precios-promociones design §3.2; ADR-003). Las lecturas van por el
+    subgrafo GraphQL `precios` (design §3.3); el cálculo para Ventas y Compras, por gRPC (design §3.1).
+
+    - El tenant sale siempre del token (PRE-R8, ADR-005); ninguna ruta ni cuerpo lleva `empresaId`.
+    - Las altas exigen `Idempotency-Key`: repetirla con el mismo cuerpo devuelve la respuesta original
+      (`Idempotent-Replayed: true`); con otro cuerpo, 422; mientras la petición original sigue en curso, 409.
+    - Los `PUT` de listas y promociones exigen `If-Match: "<version>"` (412 si la versión cambió). Las respuestas con
+      ese recurso llevan `ETag`. `PUT` reemplaza el estado completo: un campo opcional omitido queda en `null` o en
+      su valor por defecto.
+    - Errores en RFC 9457; los 422 detallan `errors[campo]`.
+    - `x-permiso`: permiso requerido (requirements §5.1). Sin él → 403.
+    - Las listas y promociones no se borran: se desactivan o se pausan.
+    - Decimales como string (ADR-013). Un campo desconocido → 422.
+  license:
+    name: Propietaria
+    identifier: LicenseRef-Propietaria
+servers:
+  - url: /api/precios
+    description: Detrás de Traefik (mismo host que el frontend)
+security:
+  - bearer: []
+tags:
+  - name: listas
+    description: Listas de precios (H-PRE-01)
+  - name: items
+    description: Precios por producto y unidad (H-PRE-01)
+  - name: promociones
+    description: Promociones no acumulables (H-PRE-02)
+  - name: politica-descuento
+    description: Topes del descuento manual (H-PRE-04)
+  - name: simulador
+    description: Simulador de precio (H-PRE-05)
+paths:
+  /listas:
+    post:
+      tags: [listas]
+      operationId: crearLista
+      summary: Crear lista de precios
+      description: |
+        Nace activa y no predeterminada, salvo la primera del tenant (PRE-R1). Publica `ListaPreciosActualizada`.
+      x-permiso: precios:editar
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ListaDatos'
+            examples:
+              ejemplo:
+                $ref: '#/components/examples/ListaDatos'
+      responses:
+        '201':
+          description: Lista creada
+          headers:
+            Location:
+              description: URL del recurso creado
+              schema:
+                type: string
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListaPrecios'
+              examples:
+                ejemplo:
+                  $ref: '#/components/examples/ListaPrecios'
+        '400':
+          $ref: '#/components/responses/Problema'
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '409':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaValidacion'
+  /listas/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdRecurso'
+    put:
+      tags: [listas]
+      operationId: modificarLista
+      summary: Modificar lista de precios
+      description: |
+        Reemplaza la cabecera completa, sin tocar los ítems. Publica `ListaPreciosActualizada`.
+      x-permiso: precios:editar
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ListaDatos'
+            examples:
+              ejemplo:
+                $ref: '#/components/examples/ListaDatos'
+      responses:
+        '200':
+          description: Lista modificada
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListaPrecios'
+              examples:
+                ejemplo:
+                  $ref: '#/components/examples/ListaModificada'
+        '400':
+          $ref: '#/components/responses/Problema'
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '404':
+          $ref: '#/components/responses/Problema'
+        '412':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaValidacion'
+  /listas/{id}/predeterminar:
+    parameters:
+      - $ref: '#/components/parameters/IdRecurso'
+    post:
+      tags: [listas]
+      operationId: predeterminarLista
+      summary: Hacer predeterminada
+      description: |
+        La anterior deja de serlo en la misma operación (PRE-R1). 422 si la lista está inactiva.
+        Publica `ListaPreciosActualizada` de las dos.
+      x-permiso: precios:editar
+      responses:
+        '204':
+          description: Predeterminada (idempotente)
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '404':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaValidacion'
+  /listas/{id}/activar:
+    parameters:
+      - $ref: '#/components/parameters/IdRecurso'
+    post:
+      tags: [listas]
+      operationId: activarLista
+      summary: Activar lista
+      description: |
+        Publica `ListaPreciosActualizada`.
+      x-permiso: precios:editar
+      responses:
+        '204':
+          description: Activada (idempotente)
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '404':
+          $ref: '#/components/responses/Problema'
+  /listas/{id}/desactivar:
+    parameters:
+      - $ref: '#/components/parameters/IdRecurso'
+    post:
+      tags: [listas]
+      operationId: desactivarLista
+      summary: Desactivar lista
+      description: |
+        422 si es la predeterminada: el tenant nunca se queda sin ella (PRE-R1). Publica `ListaPreciosActualizada`.
+      x-permiso: precios:editar
+      responses:
+        '204':
+          description: Desactivada (idempotente)
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '404':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaValidacion'
+  /listas/{id}/items:
+    parameters:
+      - $ref: '#/components/parameters/IdRecurso'
+    put:
+      tags: [items]
+      operationId: guardarItems
+      summary: Guardar ítems (lote)
+      description: |
+        Crea o reemplaza el precio de cada unidad indicada (PRE-R2); los demás ítems no cambian. Todo o nada, hasta
+        1000 ítems. Valida que producto y unidad existan y estén activos; si aún no llegaron de Catálogo, se consultan
+        antes de rechazar (H-PRE-01). Publica `PrecioActualizado` por cada ítem que cambió. Repetirlo da el mismo resultado.
+      x-permiso: precios:editar
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ItemsDatos'
+            examples:
+              ejemplo:
+                $ref: '#/components/examples/ItemsDatos'
+      responses:
+        '200':
+          description: Ítems guardados
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ItemsGuardados'
+              examples:
+                ejemplo:
+                  $ref: '#/components/examples/ItemsGuardados'
+        '400':
+          $ref: '#/components/responses/Problema'
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '404':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaValidacion'
+        '503':
+          $ref: '#/components/responses/Problema'
+  /listas/{id}/items/{itemId}:
+    parameters:
+      - $ref: '#/components/parameters/IdRecurso'
+      - $ref: '#/components/parameters/IdItem'
+    delete:
+      tags: [items]
+      operationId: quitarItem
+      summary: Quitar ítem
+      description: |
+        La unidad deja de tener precio propio en la lista; puede seguir derivándose por factor (L2).
+        Publica `PrecioActualizado` con `valor = null`.
+      x-permiso: precios:editar
+      responses:
+        '204':
+          description: Quitado
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '404':
+          $ref: '#/components/responses/Problema'
+  /listas/{id}/items.csv:
+    parameters:
+      - $ref: '#/components/parameters/IdRecurso'
+    get:
+      tags: [items]
+      operationId: exportarItems
+      summary: Exportar ítems en CSV
+      description: |
+        Todos los ítems de la lista. UTF-8, separado por comas, con encabezado; los decimales con punto.
+      x-permiso: precios:leer
+      responses:
+        '200':
+          description: Archivo CSV
+          headers:
+            Content-Disposition:
+              description: Nombre sugerido del archivo
+              schema:
+                type: string
+          content:
+            text/csv:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '404':
+          $ref: '#/components/responses/Problema'
+  /promociones:
+    post:
+      tags: [promociones]
+      operationId: crearPromocion
+      summary: Crear promoción
+      description: |
+        `regla` depende de `tipo` (contratos/esquemas/promociones). El estado sale de la vigencia y la pausa (H-PRE-02).
+        Publica `PromocionPublicada` si nace activa.
+      x-permiso: precios:editar
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PromocionDatos'
+            examples:
+              ejemplo:
+                $ref: '#/components/examples/PromocionDatos'
+      responses:
+        '201':
+          description: Promoción creada
+          headers:
+            Location:
+              description: URL del recurso creado
+              schema:
+                type: string
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Promocion'
+              examples:
+                ejemplo:
+                  $ref: '#/components/examples/Promocion'
+        '400':
+          $ref: '#/components/responses/Problema'
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '409':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaValidacion'
+  /promociones/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdRecurso'
+    put:
+      tags: [promociones]
+      operationId: modificarPromocion
+      summary: Modificar promoción
+      description: |
+        Reemplaza la promoción completa; conserva la pausa. Los documentos ya emitidos no cambian (PRE-R7).
+      x-permiso: precios:editar
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PromocionDatos'
+            examples:
+              ejemplo:
+                $ref: '#/components/examples/PromocionDatos'
+      responses:
+        '200':
+          description: Promoción modificada
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Promocion'
+              examples:
+                ejemplo:
+                  $ref: '#/components/examples/PromocionModificada'
+        '400':
+          $ref: '#/components/responses/Problema'
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '404':
+          $ref: '#/components/responses/Problema'
+        '412':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaValidacion'
+  /promociones/{id}/pausar:
+    parameters:
+      - $ref: '#/components/parameters/IdRecurso'
+    post:
+      tags: [promociones]
+      operationId: pausarPromocion
+      summary: Pausar promoción
+      description: |
+        Publica `PromocionFinalizada` si estaba activa. 422 si ya venció.
+      x-permiso: precios:editar
+      responses:
+        '204':
+          description: Pausada (idempotente)
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '404':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaValidacion'
+  /promociones/{id}/reanudar:
+    parameters:
+      - $ref: '#/components/parameters/IdRecurso'
+    post:
+      tags: [promociones]
+      operationId: reanudarPromocion
+      summary: Reanudar promoción
+      description: |
+        Publica `PromocionPublicada` si queda activa. 422 si ya venció.
+      x-permiso: precios:editar
+      responses:
+        '204':
+          description: Reanudada (idempotente)
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '404':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaValidacion'
+  /politica-descuento:
+    put:
+      tags: [politica-descuento]
+      operationId: guardarPoliticaDescuento
+      summary: Guardar topes de descuento manual
+      description: |
+        Reemplaza la política completa (PRE-R6). Un rol ausente o con `null` no tiene tope adicional; el descuento nunca
+        supera el importe de la línea.
+      x-permiso: precios:editar
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PoliticaDescuento'
+            examples:
+              ejemplo:
+                $ref: '#/components/examples/PoliticaDescuento'
+      responses:
+        '200':
+          description: Política guardada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PoliticaDescuento'
+              examples:
+                ejemplo:
+                  $ref: '#/components/examples/PoliticaDescuento'
+        '400':
+          $ref: '#/components/responses/Problema'
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaValidacion'
+  /simular:
+    post:
+      tags: [simulador]
+      operationId: simular
+      summary: Simular el precio de un producto
+      description: |
+        Mismo motor que la venta (H-PRE-05). No guarda nada. 422 con el código del motor si no se puede calcular
+        (`SIN_PRECIO`, `SIN_TASA_VIGENTE`…).
+      x-permiso: precios:leer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SimulacionDatos'
+            examples:
+              ejemplo:
+                $ref: '#/components/examples/SimulacionDatos'
+      responses:
+        '200':
+          description: Desglose
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Simulacion'
+              examples:
+                ejemplo:
+                  $ref: '#/components/examples/Simulacion'
+        '400':
+          $ref: '#/components/responses/Problema'
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '404':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaValidacion'
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: |
+        Clave de idempotencia del alta. Misma clave y mismo cuerpo → respuesta original;
+        otro cuerpo → 422; original en curso → 409.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 128
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      description: Versión conocida del recurso, entre comillas (p. ej. `"3"`); 412 si cambió
+      schema:
+        type: string
+        pattern: '^"[1-9][0-9]*"$'
+    IdRecurso:
+      name: id
+      in: path
+      required: true
+      description: UUIDv7 del recurso del tenant del token (de otro tenant → 404)
+      schema:
+        type: string
+        format: uuid
+    IdItem:
+      name: itemId
+      in: path
+      required: true
+      description: UUIDv7 del ítem de la lista
+      schema:
+        type: string
+        format: uuid
+  headers:
+    ETag:
+      description: Nueva versión del recurso, entre comillas
+      schema:
+        type: string
+        pattern: '^"[1-9][0-9]*"$'
+  responses:
+    Problema:
+      description: Error (RFC 9457)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problema'
+    ProblemaValidacion:
+      description: Error de validación (RFC 9457 con errores por campo)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemaValidacion'
+          examples:
+            campos:
+              value:
+                type: about:blank
+                title: Datos inválidos
+                status: 422
+                detail: Revise los campos marcados.
+                errors:
+                  nombre: [Ya existe una lista con ese nombre]
+  examples:
+    ListaDatos:
+      value:
+        nombre: General
+        incluyeImpuesto: true
+        derivarPorFactor: true
+        redondeoDerivado: TRUNCAR_2
+        vigenteDesde: '2026-01-01'
+        vigenteHasta: null
+        establecimientoIds: []
+    ListaPrecios:
+      value:
+        id: 01938f00-0000-7000-8000-000000100001
+        nombre: General
+        moneda: PEN
+        incluyeImpuesto: true
+        derivarPorFactor: true
+        redondeoDerivado: TRUNCAR_2
+        vigenteDesde: '2026-01-01'
+        vigenteHasta: null
+        establecimientoIds: []
+        predeterminada: true
+        activo: true
+        version: 1
+    ListaModificada:
+      value:
+        id: 01938f00-0000-7000-8000-000000100001
+        nombre: General
+        moneda: PEN
+        incluyeImpuesto: true
+        derivarPorFactor: true
+        redondeoDerivado: TRUNCAR_2
+        vigenteDesde: '2026-01-01'
+        vigenteHasta: null
+        establecimientoIds: []
+        predeterminada: true
+        activo: true
+        version: 2
+    ItemsDatos:
+      value:
+        items:
+          - productoId: 01938f00-0000-7000-8000-0000000d0001
+            productoUnidadId: 01938f00-0000-7000-8000-0000000d0102
+            valor: '118.50'
+    ItemsGuardados:
+      value:
+        items:
+          - id: 01938f00-0000-7000-8000-000000100101
+            productoId: 01938f00-0000-7000-8000-0000000d0001
+            productoUnidadId: 01938f00-0000-7000-8000-0000000d0102
+            valor: '118.50'
+            version: 1
+    PromocionDatos:
+      value:
+        nombre: Papel por volumen
+        tipo: VOLUMEN
+        regla:
+          productoId: 01938f00-0000-7000-8000-0000000d0001
+          cantidadMinimaBase: '10'
+        beneficio:
+          tipo: PORCENTAJE
+          valor: '5'
+        vigenteDesde: '2026-12-01T05:00:00Z'
+        vigenteHasta: '2027-01-01T04:59:59Z'
+        todosEstablecimientos: true
+        establecimientoIds: []
+    Promocion:
+      value:
+        id: 01938f00-0000-7000-8000-000000110001
+        nombre: Papel por volumen
+        tipo: VOLUMEN
+        regla:
+          productoId: 01938f00-0000-7000-8000-0000000d0001
+          cantidadMinimaBase: '10'
+        beneficio:
+          tipo: PORCENTAJE
+          valor: '5'
+        vigenteDesde: '2026-12-01T05:00:00Z'
+        vigenteHasta: '2027-01-01T04:59:59Z'
+        todosEstablecimientos: true
+        establecimientoIds: []
+        estado: ACTIVA
+        version: 1
+    PromocionModificada:
+      value:
+        id: 01938f00-0000-7000-8000-000000110001
+        nombre: Papel por volumen
+        tipo: VOLUMEN
+        regla:
+          productoId: 01938f00-0000-7000-8000-0000000d0001
+          cantidadMinimaBase: '10'
+        beneficio:
+          tipo: PORCENTAJE
+          valor: '5'
+        vigenteDesde: '2026-12-01T05:00:00Z'
+        vigenteHasta: '2027-01-01T04:59:59Z'
+        todosEstablecimientos: true
+        establecimientoIds: []
+        estado: ACTIVA
+        version: 2
+    PoliticaDescuento:
+      value:
+        topes:
+          - rol: vendedor
+            topePorcentaje: '10'
+          - rol: empresa-admin
+            topePorcentaje: null
+    SimulacionDatos:
+      value:
+        productoId: 01938f00-0000-7000-8000-0000000d0001
+        productoUnidadId: 01938f00-0000-7000-8000-0000000d0102
+        cantidad: '10'
+        otrosProductoIds: []
+        establecimientoId: 01938f00-0000-7000-8000-0000000a0000
+    Simulacion:
+      value:
+        listaId: 01938f00-0000-7000-8000-000000100001
+        incluyeImpuesto: false
+        precioLista: '10'
+        cantidad: '10'
+        importeLista: '100.00'
+        promocion:
+          id: 01938f00-0000-7000-8000-000000110001
+          nombre: Papel por volumen
+          tipo: VOLUMEN
+        descuento: '5.00'
+        subtotal: '95.00'
+        isc: '0.00'
+        igv: '17.10'
+        icbper: '0.00'
+        total: '112.10'
+  schemas:
+    Decimal:
+      type: string
+      pattern: '^(0|[1-9][0-9]{0,11})(\.[0-9]{1,6})?$'
+      description: Decimal ≥ 0, hasta 6 decimales (ADR-013)
+    Monto:
+      type: string
+      pattern: '^(0|[1-9][0-9]{0,15})\.[0-9]{2}$'
+      description: Soles, 2 decimales (ADR-013)
+    ListaDatos:
+      type: object
+      additionalProperties: false
+      required: [nombre, vigenteDesde]
+      properties:
+        nombre:
+          type: string
+          minLength: 1
+          maxLength: 150
+          description: Único por tenant, sin distinguir mayúsculas
+        moneda:
+          type: string
+          enum: [PEN]
+          default: PEN
+        incluyeImpuesto:
+          type: boolean
+          default: false
+          description: Los valores incluyen ISC e IGV, nunca ICBPER (ADR-013)
+        derivarPorFactor:
+          type: boolean
+          default: false
+          description: Una unidad sin precio propio usa el de la unidad base × factor (L2)
+        redondeoDerivado:
+          type: string
+          enum: [TRUNCAR_2, HALF_UP_2]
+          default: TRUNCAR_2
+        vigenteDesde:
+          type: string
+          format: date
+        vigenteHasta:
+          type: [string, 'null']
+          format: date
+          description: Inclusive; null = sin fin
+        establecimientoIds:
+          description: Vacío = disponible para todos
+          type: array
+          uniqueItems: true
+          items:
+            type: string
+            format: uuid
+    ListaPrecios:
+      type: object
+      required: [id, nombre, moneda, incluyeImpuesto, derivarPorFactor, redondeoDerivado, vigenteDesde, vigenteHasta, establecimientoIds, predeterminada, activo, version]
+      properties:
+        id:
+          type: string
+          format: uuid
+        nombre:
+          type: string
+          minLength: 1
+          maxLength: 150
+          description: Único por tenant, sin distinguir mayúsculas
+        moneda:
+          type: string
+          enum: [PEN]
+          default: PEN
+        incluyeImpuesto:
+          type: boolean
+          default: false
+          description: Los valores incluyen ISC e IGV, nunca ICBPER (ADR-013)
+        derivarPorFactor:
+          type: boolean
+          default: false
+          description: Una unidad sin precio propio usa el de la unidad base × factor (L2)
+        redondeoDerivado:
+          type: string
+          enum: [TRUNCAR_2, HALF_UP_2]
+          default: TRUNCAR_2
+        vigenteDesde:
+          type: string
+          format: date
+        vigenteHasta:
+          type: [string, 'null']
+          format: date
+          description: Inclusive; null = sin fin
+        establecimientoIds:
+          description: Vacío = disponible para todos
+          type: array
+          uniqueItems: true
+          items:
+            type: string
+            format: uuid
+        predeterminada:
+          type: boolean
+          description: Una sola por tenant (PRE-R1)
+        activo:
+          type: boolean
+        version:
+          type: integer
+          minimum: 1
+    ItemDatos:
+      type: object
+      additionalProperties: false
+      required: [productoId, productoUnidadId, valor]
+      properties:
+        productoId:
+          type: string
+          format: uuid
+        productoUnidadId:
+          type: string
+          format: uuid
+        valor:
+          $ref: '#/components/schemas/Decimal'
+    ItemsDatos:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          description: Una unidad no se repite en el lote
+          minItems: 1
+          maxItems: 1000
+          items:
+            $ref: '#/components/schemas/ItemDatos'
+    ItemLista:
+      type: object
+      required: [id, productoId, productoUnidadId, valor, version]
+      properties:
+        id:
+          type: string
+          format: uuid
+        productoId:
+          type: string
+          format: uuid
+        productoUnidadId:
+          type: string
+          format: uuid
+        valor:
+          $ref: '#/components/schemas/Decimal'
+        version:
+          type: integer
+          minimum: 1
+    ItemsGuardados:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          description: En el orden de la petición
+          items:
+            $ref: '#/components/schemas/ItemLista'
+    Beneficio:
+      type: object
+      additionalProperties: false
+      required: [tipo, valor]
+      properties:
+        tipo:
+          type: string
+          enum: [PORCENTAJE, MONTO_UNITARIO]
+        valor:
+          description: Porcentaje (0 < p ≤ 100) o soles por unidad base, en la base de la lista (R419, R422); > 0
+          $ref: '#/components/schemas/Decimal'
+    PromocionDatos:
+      type: object
+      additionalProperties: false
+      required: [nombre, tipo, regla, beneficio, vigenteDesde, vigenteHasta]
+      properties:
+        nombre:
+          type: string
+          minLength: 1
+          maxLength: 150
+        tipo:
+          type: string
+          enum: [VOLUMEN, COMBO, CATEGORIA, MARCA, PRODUCTO]
+        regla:
+          type: object
+          description: Según `tipo`; esquemas en contratos/esquemas/promociones
+        beneficio:
+          $ref: '#/components/schemas/Beneficio'
+        vigenteDesde:
+          type: string
+          format: date-time
+        vigenteHasta:
+          type: string
+          format: date-time
+          description: Posterior a `vigenteDesde`
+        todosEstablecimientos:
+          type: boolean
+          default: true
+        establecimientoIds:
+          description: Obligatorio si `todosEstablecimientos` es false; vacío si es true
+          type: array
+          uniqueItems: true
+          items:
+            type: string
+            format: uuid
+    Promocion:
+      type: object
+      required: [id, nombre, tipo, regla, beneficio, vigenteDesde, vigenteHasta, todosEstablecimientos, establecimientoIds, estado, version]
+      properties:
+        id:
+          type: string
+          format: uuid
+        nombre:
+          type: string
+          minLength: 1
+          maxLength: 150
+        tipo:
+          type: string
+          enum: [VOLUMEN, COMBO, CATEGORIA, MARCA, PRODUCTO]
+        regla:
+          type: object
+          description: Según `tipo`; esquemas en contratos/esquemas/promociones
+        beneficio:
+          $ref: '#/components/schemas/Beneficio'
+        vigenteDesde:
+          type: string
+          format: date-time
+        vigenteHasta:
+          type: string
+          format: date-time
+          description: Posterior a `vigenteDesde`
+        todosEstablecimientos:
+          type: boolean
+          default: true
+        establecimientoIds:
+          description: Obligatorio si `todosEstablecimientos` es false; vacío si es true
+          type: array
+          uniqueItems: true
+          items:
+            type: string
+            format: uuid
+        estado:
+          type: string
+          enum: [PROGRAMADA, ACTIVA, VENCIDA, PAUSADA]
+        version:
+          type: integer
+          minimum: 1
+    TopeDescuento:
+      type: object
+      additionalProperties: false
+      required: [rol, topePorcentaje]
+      properties:
+        rol:
+          type: string
+          description: Rol de empresa (02 requirements §5.1); no se repite
+          enum: [empresa-owner, empresa-admin, vendedor, cajero, almacenero, reportes-lectura]
+        topePorcentaje:
+          type: [string, 'null']
+          pattern: '^(100(\.0{1,2})?|[1-9]?[0-9](\.[0-9]{1,2})?)$'
+          description: 0 a 100, hasta 2 decimales; null = sin tope adicional
+    PoliticaDescuento:
+      type: object
+      additionalProperties: false
+      required: [topes]
+      properties:
+        topes:
+          type: array
+          maxItems: 6
+          items:
+            $ref: '#/components/schemas/TopeDescuento'
+    SimulacionDatos:
+      type: object
+      additionalProperties: false
+      required: [productoId, productoUnidadId, cantidad]
+      properties:
+        productoId:
+          type: string
+          format: uuid
+        productoUnidadId:
+          type: string
+          format: uuid
+        cantidad:
+          description: En la unidad de venta; > 0
+          $ref: '#/components/schemas/Decimal'
+        otrosProductoIds:
+          description: Otros productos del pedido, para las promociones de tipo COMBO
+          type: array
+          uniqueItems: true
+          items:
+            type: string
+            format: uuid
+        establecimientoId:
+          type: [string, 'null']
+          format: uuid
+          description: null = lista predeterminada y promociones de todos los establecimientos
+        listaId:
+          type: [string, 'null']
+          format: uuid
+          description: null = resolución de H-PRE-01
+        fecha:
+          type: [string, 'null']
+          format: date
+          description: null = hoy (America/Lima)
+    Simulacion:
+      type: object
+      required: [listaId, incluyeImpuesto, precioLista, cantidad, importeLista, promocion, descuento, subtotal, isc, igv, icbper, total]
+      properties:
+        listaId:
+          type: string
+          format: uuid
+        incluyeImpuesto:
+          type: boolean
+          description: El precio y el importe de lista incluyen ISC e IGV
+        precioLista:
+          $ref: '#/components/schemas/Decimal'
+        cantidad:
+          $ref: '#/components/schemas/Decimal'
+        importeLista:
+          description: Precio de lista × cantidad, en la base de la lista
+          $ref: '#/components/schemas/Monto'
+        promocion:
+          type: [object, 'null']
+          description: null = ninguna aplica
+          required: [id, nombre, tipo]
+          properties:
+            id:
+              type: string
+              format: uuid
+            nombre:
+              type: string
+            tipo:
+              type: string
+              enum: [VOLUMEN, COMBO, CATEGORIA, MARCA, PRODUCTO]
+        descuento:
+          description: Sin impuestos, ya restado del subtotal (R432)
+          $ref: '#/components/schemas/Monto'
+        subtotal:
+          description: Sin impuestos
+          $ref: '#/components/schemas/Monto'
+        isc:
+          $ref: '#/components/schemas/Monto'
+        igv:
+          $ref: '#/components/schemas/Monto'
+        icbper:
+          $ref: '#/components/schemas/Monto'
+        total:
+          $ref: '#/components/schemas/Monto'
+    Problema:
+      type: object
+      description: Problem Details (RFC 9457)
+      properties:
+        type:
+          type: string
+          format: uri-reference
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+          format: uri-reference
+        errors:
+          type: object
+          description: Errores por campo (422)
+          additionalProperties:
+            type: array
+            items:
+              type: string
+    ProblemaValidacion:
+      allOf:
+        - $ref: '#/components/schemas/Problema'
+        - type: object
+          required: [errors]

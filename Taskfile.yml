@@ -81,6 +81,7 @@ tasks:
     dir: herramientas
     cmds:
       - go run ./cmd/esquemas compat -raiz .. -base {{.BASE}}
+      - go run ./cmd/esquemas compat -raiz .. -base {{.BASE}} -dir esquemas
 
   herramientas:test:
     dir: herramientas
