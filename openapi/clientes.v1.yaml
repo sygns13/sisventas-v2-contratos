@@ -193,6 +193,9 @@ paths:
       description: |
         Línea 0 = "Solo contado". `creditoBloqueado` es el bloqueo manual; con condición `NO_HABIDO` el crédito
         está bloqueado igual (CLI-R3). Queda auditado. Publica `ClienteActualizado`.
+
+        También en un cliente inactivo, y con una línea menor que lo usado (disponible = 0). Sin cambios → 200 con la
+        misma versión, sin auditoría ni evento. "Clientes varios" → 422 (CLI-R4).
       x-permiso: clientes:credito
       parameters:
         - $ref: '#/components/parameters/IfMatch'
