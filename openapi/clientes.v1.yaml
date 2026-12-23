@@ -233,8 +233,8 @@ paths:
       operationId: registrarCondicionSunat
       summary: Registrar la condición a mano
       description: |
-        Para cuando no hay un adaptador de consulta configurado (H-CLI-03). Queda auditado. Publica
-        `ClienteActualizado`. 422 si el documento no es un RUC.
+        Con o sin adaptador de consulta configurado (H-CLI-03, R378); si lo hay, la siguiente consulta
+        automática reemplaza este valor. Queda auditado. Publica `ClienteActualizado`. 422 si el documento no es un RUC.
       x-permiso: clientes:credito
       parameters:
         - $ref: '#/components/parameters/IfMatch'
