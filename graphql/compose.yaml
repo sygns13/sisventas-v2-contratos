@@ -10,3 +10,7 @@ subgraphs:
     routing_url: http://catalogo:8080/graphql
     schema:
       file: ./catalogo.graphql
+  - name: clientes
+    routing_url: http://clientes:8080/graphql
+    schema:
+      file: ./clientes.graphql

@@ -6,6 +6,8 @@ apis:
     root: openapi/organizacion.v1.yaml
   catalogo@v1:
     root: openapi/catalogo.v1.yaml
+  clientes@v1:
+    root: openapi/clientes.v1.yaml
 extends:
   - recommended
 rules:
