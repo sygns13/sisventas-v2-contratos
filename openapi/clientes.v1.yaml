@@ -96,8 +96,12 @@ paths:
       operationId: modificarCliente
       summary: Modificar cliente
       description: |
-        Mismas validaciones que el alta, incluida la unicidad (L1). No cambia el crédito. Publica
-        `ClienteActualizado`.
+        Mismas validaciones que el alta, incluida la unicidad (L1). También sobre un cliente inactivo, que sigue
+        inactivo. No cambia el crédito. Publica `ClienteActualizado`.
+
+        Si cambia el documento (tipo o número), la condición SUNAT se reinicia: `DESCONOCIDO` con RUC, `NO_APLICA`
+        con otro. Como eso quita el bloqueo por `NO_HABIDO`, en un cliente con línea de crédito mayor que 0 exige
+        además `clientes:credito`; sin él → 403 (R380).
       x-permiso: clientes:editar
       parameters:
         - $ref: '#/components/parameters/IfMatch'
@@ -143,6 +147,7 @@ paths:
       operationId: activarCliente
       summary: Activar cliente
       description: |
+        422 si el documento no cumple CLI-R2 (cliente migrado del legado): se corrige antes con `PUT` (R381).
         Publica `ClienteActualizado`.
       x-permiso: clientes:editar
       responses:
