@@ -8,6 +8,8 @@ apis:
     root: openapi/catalogo.v1.yaml
   clientes@v1:
     root: openapi/clientes.v1.yaml
+  precios@v1:
+    root: openapi/precios.v1.yaml
 extends:
   - recommended
 rules:

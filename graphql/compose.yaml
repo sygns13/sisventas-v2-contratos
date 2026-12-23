@@ -14,3 +14,7 @@ subgraphs:
     routing_url: http://clientes:8080/graphql
     schema:
       file: ./clientes.graphql
+  - name: precios
+    routing_url: http://precios:8080/graphql
+    schema:
+      file: ./precios.graphql

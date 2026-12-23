@@ -142,6 +142,8 @@ func Verificar(dir string) []string {
 			p = append(p, prefijar(n, verificarSunat07(tablas))...)
 		case "sunat-06":
 			p = append(p, prefijar(n, verificarSunat06(tablas))...)
+		case "icbper":
+			p = append(p, prefijar(n, verificarICBPER(tablas))...)
 		default:
 			p = append(p, n+": catálogo sin reglas de verificación")
 		}

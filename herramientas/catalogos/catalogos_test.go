@@ -25,6 +25,7 @@ func TestVerificarRepo(t *testing.T) {
 		"sunat-03":    {"unidades-medida.csv": 2117},
 		"sunat-07":    {"afectaciones-igv.csv": 19},
 		"sunat-06":    {"tipos-documento-identidad.csv": 13},
+		"icbper":      {"montos.csv": 5},
 	} {
 		for arch, n := range esperado {
 			if got := m[cat].Archivos[arch].Filas; got != n {
@@ -113,6 +114,10 @@ func TestVerificarDetectaCambios(t *testing.T) {
 			func(s string) string { return strings.Replace(s, "PK,PAQUETE,pack,X,REC20,true\n", "", 1) }, "20 activos"},
 		"gratuita incoherente": {"sunat-07/afectaciones-igv.csv",
 			func(s string) string { return strings.Replace(s, "1000,,false", "1000,,true", 1) }, "gratuita"},
+		"tramo de ICBPER con hueco": {"icbper/montos.csv",
+			func(s string) string { return strings.Replace(s, "2022-01-01", "2022-01-02", 1) }, "no contiguo"},
+		"ICBPER sin tramo abierto": {"icbper/montos.csv",
+			func(s string) string { return strings.Replace(s, "2023-01-01,,", "2023-01-01,2023-12-31,", 1) }, "solo el último"},
 		"provincia inexistente": {"ubigeo-inei/distritos.csv",
 			func(s string) string { return strings.Replace(s, "010101,0101,", "010101,9901,", 1) }, "sin provincia"},
 	}
