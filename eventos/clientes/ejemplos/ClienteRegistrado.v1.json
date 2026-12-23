@@ -1,0 +1,40 @@
+{
+  "specversion": "1.0",
+  "id": "01938f5e-7c1a-7b3e-9d2f-4a6b8c0d2f01",
+  "source": "/sisventas/clientes",
+  "type": "pe.sisventas.clientes.ClienteRegistrado.v1",
+  "subject": "01938f00-0000-7000-8000-0000000c0042",
+  "time": "2026-12-22T15:04:05.123Z",
+  "datacontenttype": "application/json",
+  "tenantid": "01938f00-0000-7000-8000-00000000e001",
+  "correlationid": "01938f5e-5000-7000-8000-000000000201",
+  "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+  "aggregateversion": 1,
+  "data": {
+    "id": "01938f00-0000-7000-8000-0000000c0042",
+    "tipoDocumento": "6",
+    "numeroDocumento": "20131312955",
+    "nombre": "Comercial Los Andes S.A.C.",
+    "nombreComercial": "Los Andes",
+    "direccion": "Av. Grau 123",
+    "ubigeo": "150101",
+    "correos": [
+      "compras@losandes.example"
+    ],
+    "telefono": "014445566",
+    "esClientesVarios": false,
+    "condicionSunat": "DESCONOCIDO",
+    "estadoContribuyente": null,
+    "condicionConsultadaEn": null,
+    "credito": {
+      "linea": "0",
+      "usado": "0",
+      "disponible": "0",
+      "bloqueado": true,
+      "bloqueoManual": false,
+      "motivoBloqueo": "SIN_LINEA"
+    },
+    "activo": true,
+    "version": 1
+  }
+}

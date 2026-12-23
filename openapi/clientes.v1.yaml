@@ -1,0 +1,744 @@
+openapi: 3.1.0
+info:
+  title: sisventas v2 — clientes
+  version: 1.0.0
+  description: |
+    Comandos REST de Clientes (05-clientes design §3.1; ADR-003). Las lecturas van por el subgrafo
+    GraphQL `clientes` (design §3.3).
+
+    - El tenant sale siempre del token (CLI-R6, ADR-005); ninguna ruta ni cuerpo lleva `empresaId`.
+    - Las altas exigen `Idempotency-Key` (libs-go/idem): repetirla con el mismo cuerpo devuelve la
+      respuesta original (`Idempotent-Replayed: true`); con otro cuerpo, 422; mientras la petición
+      original sigue en curso, 409 (R198).
+    - Las modificaciones exigen `If-Match: "<version>"` (412 si la versión cambió). Las respuestas
+      con recurso llevan `ETag` con la nueva versión. `PUT` reemplaza el estado completo: un campo
+      opcional omitido queda en `null` o en su valor por defecto.
+    - La versión también sube cuando Caja actualiza el crédito usado: un cobro durante la edición
+      puede dar 412 (R375).
+    - Errores en RFC 9457; los 422 detallan `errors[campo]`, incluido el documento repetido (CLI-R1),
+      que cuenta también los clientes inactivos y trae el `clienteId` existente (R372).
+    - `x-permiso`: permiso requerido (requirements §5.1). Sin él → 403.
+    - Nada se borra: se desactiva (CLI-R5). "Clientes varios" es inmutable (CLI-R4): modificarlo,
+      desactivarlo o darle crédito → 422.
+    - Montos en soles (PEN, R377) como strings decimales (ADR-013). Un campo desconocido → 422.
+  license:
+    name: Propietaria
+    identifier: LicenseRef-Propietaria
+servers:
+  - url: /api/clientes
+    description: Detrás de Traefik (mismo host que el frontend)
+security:
+  - bearer: []
+tags:
+  - name: clientes
+    description: Registro, modificación y estado (H-CLI-01)
+  - name: credito
+    description: Línea y bloqueo de crédito (H-CLI-02)
+  - name: condicion-sunat
+    description: Condición del contribuyente (H-CLI-03)
+paths:
+  /clientes:
+    post:
+      tags: [clientes]
+      operationId: crearCliente
+      summary: Registrar cliente
+      description: |
+        Valida CLI-R1 (documento único) y CLI-R2 (formato por tipo; antes se quitan los espacios y se pasa a
+        mayúsculas). Con RUC, la condición sale de la caché de consultas o queda `DESCONOCIDO` y se consulta en
+        segundo plano: la consulta externa nunca bloquea el registro. Con otro documento es `NO_APLICA`. Nace
+        activo y sin crédito. Publica `ClienteRegistrado`.
+      x-permiso: clientes:editar
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClienteDatos'
+            examples:
+              ruc:
+                $ref: '#/components/examples/ClienteDatos'
+              dni:
+                $ref: '#/components/examples/ClienteDatosDni'
+      responses:
+        '201':
+          description: Cliente registrado
+          headers:
+            Location:
+              description: URL del recurso creado
+              schema:
+                type: string
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cliente'
+              examples:
+                ruc:
+                  $ref: '#/components/examples/Cliente'
+        '400':
+          $ref: '#/components/responses/Problema'
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '409':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaValidacion'
+  /clientes/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdRecurso'
+    put:
+      tags: [clientes]
+      operationId: modificarCliente
+      summary: Modificar cliente
+      description: |
+        Mismas validaciones que el alta, incluida la unicidad (L1). No cambia el crédito. Publica
+        `ClienteActualizado`.
+      x-permiso: clientes:editar
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClienteDatos'
+            examples:
+              ruc:
+                $ref: '#/components/examples/ClienteDatos'
+      responses:
+        '200':
+          description: Cliente modificado
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cliente'
+              examples:
+                ruc:
+                  $ref: '#/components/examples/ClienteModificado'
+        '400':
+          $ref: '#/components/responses/Problema'
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '404':
+          $ref: '#/components/responses/Problema'
+        '412':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaValidacion'
+  /clientes/{id}/activar:
+    parameters:
+      - $ref: '#/components/parameters/IdRecurso'
+    post:
+      tags: [clientes]
+      operationId: activarCliente
+      summary: Activar cliente
+      description: |
+        Publica `ClienteActualizado`.
+      x-permiso: clientes:editar
+      responses:
+        '204':
+          description: Activado (idempotente)
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '404':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaValidacion'
+  /clientes/{id}/desactivar:
+    parameters:
+      - $ref: '#/components/parameters/IdRecurso'
+    post:
+      tags: [clientes]
+      operationId: desactivarCliente
+      summary: Desactivar cliente
+      description: |
+        Ventas deja de aceptarlo en ventas nuevas; el histórico no cambia. Publica `ClienteActualizado` con
+        `activo = false`. 422 si es "Clientes varios" (CLI-R4).
+      x-permiso: clientes:editar
+      responses:
+        '204':
+          description: Desactivado (idempotente)
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '404':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaValidacion'
+  /clientes/{id}/credito:
+    parameters:
+      - $ref: '#/components/parameters/IdRecurso'
+    put:
+      tags: [credito]
+      operationId: asignarCredito
+      summary: Asignar línea y bloqueo de crédito
+      description: |
+        Línea 0 = "Solo contado". `creditoBloqueado` es el bloqueo manual; con condición `NO_HABIDO` el crédito
+        está bloqueado igual (CLI-R3). Queda auditado. Publica `ClienteActualizado`.
+      x-permiso: clientes:credito
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreditoCambio'
+            examples:
+              conLinea:
+                $ref: '#/components/examples/CreditoCambio'
+      responses:
+        '200':
+          description: Crédito guardado
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cliente'
+              examples:
+                conLinea:
+                  $ref: '#/components/examples/ClienteConCredito'
+        '400':
+          $ref: '#/components/responses/Problema'
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '404':
+          $ref: '#/components/responses/Problema'
+        '412':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaValidacion'
+  /clientes/{id}/condicion-sunat:
+    parameters:
+      - $ref: '#/components/parameters/IdRecurso'
+    put:
+      tags: [condicion-sunat]
+      operationId: registrarCondicionSunat
+      summary: Registrar la condición a mano
+      description: |
+        Con o sin adaptador de consulta configurado (H-CLI-03, R378); si lo hay, la siguiente consulta
+        automática reemplaza este valor. Queda auditado. Publica `ClienteActualizado`. 422 si el documento no es un RUC.
+      x-permiso: clientes:credito
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CondicionSunatCambio'
+            examples:
+              noHabido:
+                $ref: '#/components/examples/CondicionSunatCambio'
+      responses:
+        '200':
+          description: Condición guardada
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cliente'
+              examples:
+                noHabido:
+                  $ref: '#/components/examples/ClienteNoHabido'
+        '400':
+          $ref: '#/components/responses/Problema'
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '404':
+          $ref: '#/components/responses/Problema'
+        '412':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaValidacion'
+  /clientes/{id}/condicion-sunat/actualizar:
+    parameters:
+      - $ref: '#/components/parameters/IdRecurso'
+    post:
+      tags: [condicion-sunat]
+      operationId: actualizarCondicionSunat
+      summary: Consultar de nuevo la condición
+      description: |
+        Encola la consulta en segundo plano. Publica `ClienteActualizado` si algo cambió. 422 si el documento
+        no es un RUC; 503 si no hay un adaptador de consulta configurado.
+      x-permiso: clientes:editar
+      responses:
+        '202':
+          description: Consulta encolada
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '404':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaValidacion'
+        '503':
+          $ref: '#/components/responses/Problema'
+  /contribuyentes/{ruc}:
+    parameters:
+      - name: ruc
+        in: path
+        required: true
+        description: RUC de 11 dígitos; con formato o dígito verificador inválido → 422
+        schema:
+          type: string
+    get:
+      tags: [condicion-sunat]
+      operationId: consultarContribuyente
+      summary: Consultar un RUC (prellenado del formulario)
+      description: |
+        Usa la caché de 24 h; si no está, consulta al proveedor con un límite de 3 s (CLI-NF2). No guarda ningún
+        cliente. 404 si el RUC no existe; 503 sin adaptador configurado o con el proveedor caído.
+      x-permiso: clientes:editar
+      responses:
+        '200':
+          description: Datos del contribuyente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Contribuyente'
+              examples:
+                habido:
+                  $ref: '#/components/examples/Contribuyente'
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '404':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaValidacion'
+        '503':
+          $ref: '#/components/responses/Problema'
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: |
+        Clave de idempotencia del alta (libs-go/idem). Misma clave y mismo cuerpo → respuesta original;
+        otro cuerpo → 422; original en curso → 409.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 128
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      description: Versión conocida del recurso, entre comillas (p. ej. `"3"`); 412 si cambió
+      schema:
+        type: string
+        pattern: '^"[1-9][0-9]*"$'
+    IdRecurso:
+      name: id
+      in: path
+      required: true
+      description: UUIDv7 del recurso del tenant del token (de otro tenant → 404)
+      schema:
+        type: string
+        format: uuid
+  headers:
+    ETag:
+      description: Nueva versión del recurso, entre comillas
+      schema:
+        type: string
+        pattern: '^"[1-9][0-9]*"$'
+  responses:
+    Problema:
+      description: Error (RFC 9457)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problema'
+    ProblemaValidacion:
+      description: Error de validación (RFC 9457 con errores por campo)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemaValidacion'
+          examples:
+            duplicado:
+              value:
+                type: about:blank
+                title: Datos inválidos
+                status: 422
+                detail: Revise los campos marcados.
+                errors:
+                  numeroDocumento: [Ya existe un cliente con ese documento]
+                clienteId: 01938f00-0000-7000-8000-0000000c0042
+            formato:
+              value:
+                type: about:blank
+                title: Datos inválidos
+                status: 422
+                detail: Revise los campos marcados.
+                errors:
+                  numeroDocumento: [El RUC no es válido]
+  examples:
+    ClienteDatos:
+      value:
+        tipoDocumento: '6'
+        numeroDocumento: '20131312955'
+        nombre: Comercial Los Andes S.A.C.
+        nombreComercial: Los Andes
+        direccion: Av. Grau 123
+        ubigeo: '150101'
+        correos: [compras@losandes.example]
+        telefono: '014445566'
+    ClienteDatosDni:
+      value:
+        tipoDocumento: '1'
+        numeroDocumento: '12345678'
+        nombre: Cliente de Ejemplo
+        nombreComercial: null
+        direccion: null
+        ubigeo: null
+        correos: []
+        telefono: null
+    Cliente:
+      value:
+        id: 01938f00-0000-7000-8000-0000000c0042
+        tipoDocumento: '6'
+        numeroDocumento: '20131312955'
+        nombre: Comercial Los Andes S.A.C.
+        nombreComercial: Los Andes
+        direccion: Av. Grau 123
+        ubigeo: '150101'
+        correos: [compras@losandes.example]
+        telefono: '014445566'
+        esClientesVarios: false
+        condicionSunat: DESCONOCIDO
+        estadoContribuyente: null
+        condicionConsultadaEn: null
+        credito:
+          linea: '0'
+          usado: '0'
+          disponible: '0'
+          bloqueado: true
+          bloqueoManual: false
+          motivoBloqueo: SIN_LINEA
+        activo: true
+        version: 1
+    ClienteModificado:
+      value:
+        id: 01938f00-0000-7000-8000-0000000c0042
+        tipoDocumento: '6'
+        numeroDocumento: '20131312955'
+        nombre: Comercial Los Andes S.A.C.
+        nombreComercial: Los Andes
+        direccion: Av. Grau 123
+        ubigeo: '150101'
+        correos: [compras@losandes.example]
+        telefono: '014445566'
+        esClientesVarios: false
+        condicionSunat: HABIDO
+        estadoContribuyente: ACTIVO
+        condicionConsultadaEn: '2026-12-22T15:04:05Z'
+        credito:
+          linea: '0'
+          usado: '0'
+          disponible: '0'
+          bloqueado: true
+          bloqueoManual: false
+          motivoBloqueo: SIN_LINEA
+        activo: true
+        version: 2
+    CreditoCambio:
+      value:
+        lineaCredito: '1500.00'
+        creditoBloqueado: false
+    ClienteConCredito:
+      value:
+        id: 01938f00-0000-7000-8000-0000000c0042
+        tipoDocumento: '6'
+        numeroDocumento: '20131312955'
+        nombre: Comercial Los Andes S.A.C.
+        nombreComercial: Los Andes
+        direccion: Av. Grau 123
+        ubigeo: '150101'
+        correos: [compras@losandes.example]
+        telefono: '014445566'
+        esClientesVarios: false
+        condicionSunat: HABIDO
+        estadoContribuyente: ACTIVO
+        condicionConsultadaEn: '2026-12-22T15:04:05Z'
+        credito:
+          linea: '1500.00'
+          usado: '320.50'
+          disponible: '1179.50'
+          bloqueado: false
+          bloqueoManual: false
+          motivoBloqueo: null
+        activo: true
+        version: 3
+    CondicionSunatCambio:
+      value:
+        condicionSunat: NO_HABIDO
+        estadoContribuyente: ACTIVO
+    ClienteNoHabido:
+      value:
+        id: 01938f00-0000-7000-8000-0000000c0042
+        tipoDocumento: '6'
+        numeroDocumento: '20131312955'
+        nombre: Comercial Los Andes S.A.C.
+        nombreComercial: Los Andes
+        direccion: Av. Grau 123
+        ubigeo: '150101'
+        correos: [compras@losandes.example]
+        telefono: '014445566'
+        esClientesVarios: false
+        condicionSunat: NO_HABIDO
+        estadoContribuyente: ACTIVO
+        condicionConsultadaEn: '2026-12-22T15:04:05Z'
+        credito:
+          linea: '1500.00'
+          usado: '320.50'
+          disponible: '0'
+          bloqueado: true
+          bloqueoManual: false
+          motivoBloqueo: NO_HABIDO
+        activo: true
+        version: 4
+    Contribuyente:
+      value:
+        ruc: '20131312955'
+        razonSocial: Comercial Los Andes S.A.C.
+        direccion: Av. Grau 123
+        ubigeo: '150101'
+        condicionSunat: HABIDO
+        estadoContribuyente: ACTIVO
+        consultadoEn: '2026-12-22T15:04:05Z'
+  schemas:
+    ClienteDatos:
+      type: object
+      additionalProperties: false
+      required: [tipoDocumento, numeroDocumento, nombre]
+      properties:
+        tipoDocumento:
+          type: string
+          pattern: '^[0-9A-Z]$'
+          description: Código del catálogo SUNAT 06 (1 DNI, 4 carné de extranjería, 6 RUC, 7 pasaporte…)
+        numeroDocumento:
+          type: string
+          minLength: 1
+          description: Validado según el tipo (CLI-R2); en las respuestas, ya normalizado
+        nombre:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: Nombre o razón social
+        nombreComercial:
+          type: [string, 'null']
+          maxLength: 500
+        direccion:
+          type: [string, 'null']
+          maxLength: 500
+        ubigeo:
+          type: [string, 'null']
+          pattern: '^[0-9]{6}$'
+          description: Distrito INEI; solo se valida el formato (R374)
+        correos:
+          type: array
+          description: Para enviar el comprobante (L4)
+          maxItems: 3
+          uniqueItems: true
+          items:
+            type: string
+            format: email
+            maxLength: 254
+        telefono:
+          type: [string, 'null']
+          maxLength: 25
+    Cliente:
+      type: object
+      required: [id, tipoDocumento, numeroDocumento, nombre, nombreComercial, direccion, ubigeo, correos, telefono, esClientesVarios, condicionSunat, estadoContribuyente, condicionConsultadaEn, credito, activo, version]
+      properties:
+        id:
+          type: string
+          format: uuid
+        tipoDocumento:
+          type: string
+          pattern: '^[0-9A-Z]$'
+          description: Código del catálogo SUNAT 06 (1 DNI, 4 carné de extranjería, 6 RUC, 7 pasaporte…)
+        numeroDocumento:
+          type: string
+          minLength: 1
+          description: Validado según el tipo (CLI-R2); en las respuestas, ya normalizado
+        nombre:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: Nombre o razón social
+        nombreComercial:
+          type: [string, 'null']
+          maxLength: 500
+        direccion:
+          type: [string, 'null']
+          maxLength: 500
+        ubigeo:
+          type: [string, 'null']
+          pattern: '^[0-9]{6}$'
+          description: Distrito INEI; solo se valida el formato (R374)
+        correos:
+          type: array
+          description: Para enviar el comprobante (L4)
+          maxItems: 3
+          uniqueItems: true
+          items:
+            type: string
+            format: email
+            maxLength: 254
+        telefono:
+          type: [string, 'null']
+          maxLength: 25
+        esClientesVarios:
+          type: boolean
+          description: Cliente genérico del tenant, inmutable (CLI-R4); tipo 0 y número "-" (R370)
+        condicionSunat:
+          $ref: '#/components/schemas/CondicionSunat'
+        estadoContribuyente:
+          type: [string, 'null']
+          description: Estado en el padrón (ACTIVO, BAJA…); null si no se conoce o no es un RUC
+        condicionConsultadaEn:
+          type: [string, 'null']
+          format: date-time
+          description: Última consulta o registro manual, en UTC (ADR-012)
+        credito:
+          $ref: '#/components/schemas/Credito'
+        activo:
+          type: boolean
+        version:
+          type: integer
+          minimum: 1
+    CondicionSunat:
+      type: string
+      enum: [HABIDO, NO_HABIDO, NO_APLICA, DESCONOCIDO]
+      description: NO_APLICA si el documento no es un RUC; DESCONOCIDO si aún no se consultó
+    Monto:
+      type: string
+      pattern: '^(0|[1-9][0-9]{0,15})(\.[0-9]{1,2})?$'
+      description: Soles (PEN) ≥ 0, hasta 2 decimales (ADR-013)
+    Credito:
+      type: object
+      required: [linea, usado, disponible, bloqueado, bloqueoManual, motivoBloqueo]
+      properties:
+        linea:
+          $ref: '#/components/schemas/Monto'
+        usado:
+          $ref: '#/components/schemas/Monto'
+        disponible:
+          $ref: '#/components/schemas/Monto'
+        bloqueado:
+          type: boolean
+          description: No puede comprar al crédito; equivale a `motivoBloqueo` distinto de null
+        bloqueoManual:
+          type: boolean
+          description: El `creditoBloqueado` guardado, aunque el motivo sea otro
+        motivoBloqueo:
+          type: [string, 'null']
+          enum: [NO_HABIDO, BLOQUEO_MANUAL, SIN_LINEA, null]
+          description: Si hay varios, el primero en este orden
+    CreditoCambio:
+      type: object
+      additionalProperties: false
+      required: [lineaCredito, creditoBloqueado]
+      properties:
+        lineaCredito:
+          $ref: '#/components/schemas/Monto'
+        creditoBloqueado:
+          type: boolean
+    CondicionSunatCambio:
+      type: object
+      additionalProperties: false
+      required: [condicionSunat]
+      properties:
+        condicionSunat:
+          type: string
+          enum: [HABIDO, NO_HABIDO, DESCONOCIDO]
+        estadoContribuyente:
+          type: [string, 'null']
+          maxLength: 50
+    Contribuyente:
+      type: object
+      required: [ruc, razonSocial, direccion, ubigeo, condicionSunat, estadoContribuyente, consultadoEn]
+      properties:
+        ruc:
+          type: string
+          pattern: '^[0-9]{11}$'
+        razonSocial:
+          type: string
+        direccion:
+          type: [string, 'null']
+          description: Domicilio fiscal; el proveedor puede no darlo
+        ubigeo:
+          type: [string, 'null']
+          pattern: '^[0-9]{6}$'
+        condicionSunat:
+          type: string
+          enum: [HABIDO, NO_HABIDO, DESCONOCIDO]
+        estadoContribuyente:
+          type: [string, 'null']
+        consultadoEn:
+          type: string
+          format: date-time
+    Problema:
+      type: object
+      description: Problem Details (RFC 9457)
+      properties:
+        type:
+          type: string
+          format: uri-reference
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+          format: uri-reference
+        errors:
+          type: object
+          description: Errores por campo (422)
+          additionalProperties:
+            type: array
+            items:
+              type: string
+    ProblemaValidacion:
+      allOf:
+        - $ref: '#/components/schemas/Problema'
+        - type: object
+          properties:
+            clienteId:
+              type: string
+              format: uuid
+              description: Cliente que ya tiene ese documento (CLI-R1); solo si está repetido
