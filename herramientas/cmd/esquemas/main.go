@@ -1,7 +1,9 @@
-// Comando esquemas: validación y compatibilidad de los JSON Schema de eventos.
+// Comando esquemas: validación y compatibilidad de los JSON Schema de eventos, y
+// validación de los casos dorados de cálculo.
 //
 //	go run ./cmd/esquemas validar -dir ../eventos
 //	go run ./cmd/esquemas compat  -raiz .. -base master
+//	go run ./cmd/esquemas calculo -esquema ../fixtures/esquemas/calculo.v1.schema.json -dir ../fixtures/calculo
 package main
 
 import (
@@ -26,6 +28,11 @@ func main() {
 		dir := fsFlags.String("dir", "eventos", "directorio de esquemas")
 		_ = fsFlags.Parse(os.Args[2:])
 		problemas = esquemas.Validar(*dir)
+	case "calculo":
+		esquema := fsFlags.String("esquema", "fixtures/esquemas/calculo.v1.schema.json", "esquema de los casos")
+		dir := fsFlags.String("dir", "fixtures/calculo", "directorio de casos")
+		_ = fsFlags.Parse(os.Args[2:])
+		problemas = esquemas.ValidarCalculo(*esquema, *dir)
 	case "compat":
 		raiz := fsFlags.String("raiz", ".", "raíz del repo git")
 		base := fsFlags.String("base", "master", "referencia git contra la que se compara")
@@ -54,6 +61,6 @@ func main() {
 }
 
 func uso() {
-	fmt.Fprintln(os.Stderr, "uso: esquemas validar [-dir eventos] | compat [-raiz .] [-base master] [-dir eventos]")
+	fmt.Fprintln(os.Stderr, "uso: esquemas validar [-dir eventos] | compat [-raiz .] [-base master] [-dir eventos] | calculo [-esquema …] [-dir fixtures/calculo]")
 	os.Exit(2)
 }
