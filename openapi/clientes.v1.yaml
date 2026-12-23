@@ -242,7 +242,9 @@ paths:
       summary: Registrar la condición a mano
       description: |
         Con o sin adaptador de consulta configurado (H-CLI-03, R378); si lo hay, la siguiente consulta
-        automática reemplaza este valor. Queda auditado. Publica `ClienteActualizado`. 422 si el documento no es un RUC.
+        automática (ciclo diario o "actualizar") reemplaza este valor; una pendiente se cancela (R398). Queda
+        auditado y publica `ClienteActualizado`; con la misma condición y el mismo estado solo guarda la fecha y la
+        fuente, sin subir la versión, auditar ni publicar (R394). 422 si el documento no es un RUC.
       x-permiso: clientes:credito
       parameters:
         - $ref: '#/components/parameters/IfMatch'
@@ -288,8 +290,9 @@ paths:
       operationId: actualizarCondicionSunat
       summary: Consultar de nuevo la condición
       description: |
-        Encola la consulta en segundo plano. Publica `ClienteActualizado` si algo cambió. 422 si el documento
-        no es un RUC; 503 si no hay un adaptador de consulta configurado.
+        Encola la consulta en segundo plano, sin usar la caché (R396). Publica `ClienteActualizado` si cambió la
+        condición o el estado. Con el proveedor caído reintenta y conserva la última condición conocida (R395).
+        422 si el documento no es un RUC; 503 si no hay un adaptador de consulta configurado.
       x-permiso: clientes:editar
       responses:
         '202':
@@ -695,6 +698,7 @@ components:
         estadoContribuyente:
           type: [string, 'null']
           maxLength: 50
+          description: Se guarda en mayúsculas, como en el padrón (ACTIVO, BAJA DE OFICIO…)
     Contribuyente:
       type: object
       required: [ruc, razonSocial, direccion, ubigeo, condicionSunat, estadoContribuyente, consultadoEn]
@@ -713,6 +717,7 @@ components:
         condicionSunat:
           type: string
           enum: [HABIDO, NO_HABIDO, DESCONOCIDO]
+          description: Otra condición del padrón (NO HALLADO, PENDIENTE…) es DESCONOCIDO (R392)
         estadoContribuyente:
           type: [string, 'null']
         consultadoEn:
