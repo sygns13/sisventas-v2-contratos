@@ -299,7 +299,16 @@ paths:
       summary: Crear promoción
       description: |
         `regla` depende de `tipo` (contratos/esquemas/promociones). El estado sale de la vigencia y la pausa (H-PRE-02).
-        Publica `PromocionPublicada` si nace activa.
+        Publica `PromocionPublicada` si nace activa; si no, cuando empieza a regir.
+
+        Reglas (también al modificar, salvo la primera; 422 en el campo):
+        - no puede nacer vencida;
+        - los productos, categorías, marcas y establecimientos deben existir y estar activos; al modificar se
+          conservan los ya asignados;
+        - en un COMBO, el producto beneficiado no puede ser también un requisito.
+        - una regla lleva hasta 1000 ids.
+
+        503 si hay que pedir un producto a Catálogo y no responde.
       x-permiso: precios:editar
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -339,6 +348,8 @@ paths:
           $ref: '#/components/responses/Problema'
         '422':
           $ref: '#/components/responses/ProblemaValidacion'
+        '503':
+          $ref: '#/components/responses/Problema'
   /promociones/{id}:
     parameters:
       - $ref: '#/components/parameters/IdRecurso'
@@ -348,6 +359,10 @@ paths:
       summary: Modificar promoción
       description: |
         Reemplaza la promoción completa; conserva la pausa. Los documentos ya emitidos no cambian (PRE-R7).
+
+        - Si sigue activa, vuelve a publicar `PromocionPublicada` con la versión nueva; si vence, `PromocionFinalizada`.
+        - Una activa no puede pasar a una fecha futura (422). Una vencida se puede extender o reprogramar.
+        - La versión también sube cuando la promoción empieza a regir o vence.
       x-permiso: precios:editar
       parameters:
         - $ref: '#/components/parameters/IfMatch'
@@ -385,6 +400,8 @@ paths:
           $ref: '#/components/responses/Problema'
         '422':
           $ref: '#/components/responses/ProblemaValidacion'
+        '503':
+          $ref: '#/components/responses/Problema'
   /promociones/{id}/pausar:
     parameters:
       - $ref: '#/components/parameters/IdRecurso'
@@ -434,7 +451,10 @@ paths:
       summary: Guardar topes de descuento manual
       description: |
         Reemplaza la política completa (PRE-R6). Un rol ausente o con `null` no tiene tope adicional; el descuento nunca
-        supera el importe de la línea.
+        supera el importe de la línea. La respuesta lleva los seis roles.
+
+        Mientras la empresa no guarda su política, vendedor y cajero tienen un tope de 10 %. Con varios roles rige el
+        más permisivo; solo cuentan los que emiten ventas (empresa-owner, empresa-admin, vendedor y cajero).
       x-permiso: precios:editar
       requestBody:
         required: true
@@ -887,7 +907,7 @@ components:
         vigenteHasta:
           type: string
           format: date-time
-          description: Posterior a `vigenteDesde`
+          description: Exclusive; posterior a `vigenteDesde`
         todosEstablecimientos:
           type: boolean
           default: true
@@ -923,7 +943,7 @@ components:
         vigenteHasta:
           type: string
           format: date-time
-          description: Posterior a `vigenteDesde`
+          description: Exclusive; posterior a `vigenteDesde`
         todosEstablecimientos:
           type: boolean
           default: true
