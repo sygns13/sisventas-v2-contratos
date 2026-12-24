@@ -43,6 +43,11 @@ paths:
       summary: Crear lista de precios
       description: |
         Nace activa y no predeterminada, salvo la primera del tenant (PRE-R1). Publica `ListaPreciosActualizada`.
+
+        Reglas (también al modificar; 422 en el campo):
+        - la predeterminada no vence ni se limita a establecimientos;
+        - un establecimiento tiene a lo sumo una lista activa asignada en cada fecha;
+        - los establecimientos deben existir y estar activos; al modificar se conservan los ya asignados.
       x-permiso: precios:editar
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -90,7 +95,8 @@ paths:
       operationId: modificarLista
       summary: Modificar lista de precios
       description: |
-        Reemplaza la cabecera completa, sin tocar los ítems. Publica `ListaPreciosActualizada`.
+        Reemplaza la cabecera completa, sin tocar los ítems. Publica `ListaPreciosActualizada`. Además de las reglas del
+        alta: `incluyeImpuesto` no cambia si la lista tiene precios, y la predeterminada no pasa a una fecha futura.
       x-permiso: precios:editar
       parameters:
         - $ref: '#/components/parameters/IfMatch'
@@ -136,8 +142,8 @@ paths:
       operationId: predeterminarLista
       summary: Hacer predeterminada
       description: |
-        La anterior deja de serlo en la misma operación (PRE-R1). 422 si la lista está inactiva.
-        Publica `ListaPreciosActualizada` de las dos.
+        La anterior deja de serlo en la misma operación (PRE-R1). 422 si la lista está inactiva, aún no rige, vence o es
+        solo de algunos establecimientos. Publica `ListaPreciosActualizada` de las dos.
       x-permiso: precios:editar
       responses:
         '204':
@@ -158,7 +164,7 @@ paths:
       operationId: activarLista
       summary: Activar lista
       description: |
-        Publica `ListaPreciosActualizada`.
+        422 si uno de sus establecimientos ya tiene otra lista activa en esas fechas. Publica `ListaPreciosActualizada`.
       x-permiso: precios:editar
       responses:
         '204':
@@ -169,6 +175,8 @@ paths:
           $ref: '#/components/responses/Problema'
         '404':
           $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaValidacion'
   /listas/{id}/desactivar:
     parameters:
       - $ref: '#/components/parameters/IdRecurso'
@@ -200,7 +208,7 @@ paths:
       description: |
         Crea o reemplaza el precio de cada unidad indicada (PRE-R2); los demás ítems no cambian. Todo o nada, hasta
         1000 ítems. Valida que producto y unidad existan y estén activos; si aún no llegaron de Catálogo, se consultan
-        antes de rechazar (H-PRE-01). Publica `PrecioActualizado` por cada ítem que cambió. Repetirlo da el mismo resultado.
+        antes de rechazar (H-PRE-01; 503 si Catálogo no responde). Publica `PrecioActualizado` por cada ítem que cambió. Repetirlo da el mismo resultado.
       x-permiso: precios:editar
       requestBody:
         required: true
@@ -243,7 +251,7 @@ paths:
       summary: Quitar ítem
       description: |
         La unidad deja de tener precio propio en la lista; puede seguir derivándose por factor (L2).
-        Publica `PrecioActualizado` con `valor = null`.
+        Publica `PrecioActualizado` con `valor = null`. Si se vuelve a poner, conserva el id y sigue su versión.
       x-permiso: precios:editar
       responses:
         '204':
@@ -262,7 +270,9 @@ paths:
       operationId: exportarItems
       summary: Exportar ítems en CSV
       description: |
-        Todos los ítems de la lista. UTF-8, separado por comas, con encabezado; los decimales con punto.
+        Todos los ítems de la lista, sin los precios derivados. Columnas:
+        `codigo,producto,unidad,factor,valor,incluye_impuesto`. UTF-8 con BOM, separado por comas, con encabezado; los
+        decimales con punto. Un texto que empieza con `=`, `+`, `-` o `@` va precedido de un apóstrofo.
       x-permiso: precios:leer
       responses:
         '200':
@@ -735,7 +745,7 @@ components:
           format: date
           description: Inclusive; null = sin fin
         establecimientoIds:
-          description: Vacío = disponible para todos
+          description: Vacío = disponible para todos; si no es la predeterminada, solo rige cuando se pide
           type: array
           uniqueItems: true
           items:
@@ -777,7 +787,7 @@ components:
           format: date
           description: Inclusive; null = sin fin
         establecimientoIds:
-          description: Vacío = disponible para todos
+          description: Vacío = disponible para todos; si no es la predeterminada, solo rige cuando se pide
           type: array
           uniqueItems: true
           items:
