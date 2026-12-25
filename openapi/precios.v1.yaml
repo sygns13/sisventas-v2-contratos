@@ -489,8 +489,12 @@ paths:
       operationId: simular
       summary: Simular el precio de un producto
       description: |
-        Mismo motor que la venta (H-PRE-05). No guarda nada. 422 con el código del motor si no se puede calcular
-        (`SIN_PRECIO`, `SIN_TASA_VIGENTE`…).
+        Mismo motor que la venta (H-PRE-05). No guarda nada.
+
+        - 404: el producto no existe, tampoco en Catálogo.
+        - 422 con `codigo` si no se puede calcular: los del motor (`SIN_PRECIO`, `SIN_TASA_VIGENTE`…),
+          `PRODUCTO_INACTIVO` o `UNIDAD_INVALIDA`.
+        - 503: falta un producto en la réplica y Catálogo no responde.
       x-permiso: precios:leer
       requestBody:
         required: true
@@ -521,6 +525,8 @@ paths:
           $ref: '#/components/responses/Problema'
         '422':
           $ref: '#/components/responses/ProblemaValidacion'
+        '503':
+          $ref: '#/components/responses/Problema'
 components:
   securitySchemes:
     bearer:
@@ -716,9 +722,16 @@ components:
           id: 01938f00-0000-7000-8000-000000110001
           nombre: Papel por volumen
           tipo: VOLUMEN
+          regla:
+            productoId: 01938f00-0000-7000-8000-0000000d0001
+            cantidadMinimaBase: '10'
+          beneficio:
+            tipo: PORCENTAJE
+            valor: '5'
         descuento: '5.00'
         subtotal: '95.00'
         isc: '0.00'
+        tasaIgv: '18.00'
         igv: '17.10'
         icbper: '0.00'
         total: '112.10'
@@ -998,8 +1011,11 @@ components:
           description: En la unidad de venta; > 0
           $ref: '#/components/schemas/Decimal'
         otrosProductoIds:
-          description: Otros productos del pedido, para las promociones de tipo COMBO
+          description: |
+            Otros productos del pedido. Solo cuentan para las promociones de tipo COMBO: no suman al total ni necesitan
+            precio. Deben existir, estar activos y ser distintos de `productoId`.
           type: array
+          maxItems: 1000
           uniqueItems: true
           items:
             type: string
@@ -1018,7 +1034,7 @@ components:
           description: null = hoy (America/Lima)
     Simulacion:
       type: object
-      required: [listaId, incluyeImpuesto, precioLista, cantidad, importeLista, promocion, descuento, subtotal, isc, igv, icbper, total]
+      required: [listaId, incluyeImpuesto, precioLista, cantidad, importeLista, promocion, descuento, subtotal, isc, tasaIgv, igv, icbper, total]
       properties:
         listaId:
           type: string
@@ -1035,8 +1051,8 @@ components:
           $ref: '#/components/schemas/Monto'
         promocion:
           type: [object, 'null']
-          description: null = ninguna aplica
-          required: [id, nombre, tipo]
+          description: La que se aplicó; null = ninguna
+          required: [id, nombre, tipo, regla, beneficio]
           properties:
             id:
               type: string
@@ -1046,6 +1062,11 @@ components:
             tipo:
               type: string
               enum: [VOLUMEN, COMBO, CATEGORIA, MARCA, PRODUCTO]
+            regla:
+              type: object
+              description: Según `tipo`; esquemas en contratos/esquemas/promociones
+            beneficio:
+              $ref: '#/components/schemas/Beneficio'
         descuento:
           description: Sin impuestos, ya restado del subtotal (R432)
           $ref: '#/components/schemas/Monto'
@@ -1053,6 +1074,9 @@ components:
           description: Sin impuestos
           $ref: '#/components/schemas/Monto'
         isc:
+          $ref: '#/components/schemas/Monto'
+        tasaIgv:
+          description: Porcentaje; 0.00 si no es gravado
           $ref: '#/components/schemas/Monto'
         igv:
           $ref: '#/components/schemas/Monto'
@@ -1083,6 +1107,9 @@ components:
             type: array
             items:
               type: string
+        codigo:
+          type: string
+          description: Por qué no se pudo calcular (solo en `/simular`)
     ProblemaValidacion:
       allOf:
         - $ref: '#/components/schemas/Problema'
