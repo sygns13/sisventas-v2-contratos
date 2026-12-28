@@ -5,6 +5,7 @@ vars:
   BASE: master
   REDOCLY: npx --yes @redocly/cli@2.90.0
   WGC: npx --yes wgc@0.136.6
+  INSPECTOR: npx --yes -p graphql@16.15.0 -p @graphql-inspector/cli@8.0.1 graphql-inspector
 
 tasks:
   default:
@@ -13,23 +14,26 @@ tasks:
       - task: lint
       - task: breaking
       - task: herramientas:test
+      - task: graphql:casos
       - task: secretos
 
   lint:
-    desc: buf lint + Redocly + JSON Schema + composición GraphQL
+    desc: buf lint + Redocly + JSON Schema + convenciones y composición GraphQL
     cmds:
       - task: proto:lint
       - task: openapi:lint
+      - task: graphql:convenciones
       - task: graphql:componer
       - task: esquemas:validar
       - task: fixtures:validar
       - task: catalogos:verificar
 
   breaking:
-    desc: Cambios incompatibles contra {{.BASE}} (proto y JSON Schema)
+    desc: Cambios incompatibles contra {{.BASE}} (proto, JSON Schema y supergrafo)
     cmds:
       - task: proto:breaking
       - task: esquemas:compat
+      - task: graphql:compat
 
   proto:lint:
     cmds:
@@ -59,6 +63,27 @@ tasks:
     cmds:
       - mkdir -p ../gen
       - '{{.WGC}} router compose -i compose.yaml -o ../gen/supergrafo.json'
+
+  graphql:convenciones:
+    desc: SDL de los subgrafos contra graphql/_comun.graphql (13 GQL-R3)
+    dir: herramientas
+    cmds:
+      - go run ./cmd/supergrafo convenciones -dir ../graphql
+
+  graphql:compat:
+    desc: Supergrafo contra la última versión publicada (tag vX.Y.Z) o, si no hay, contra {{.BASE}} (13 H-GQL-01)
+    dir: herramientas
+    cmds:
+      - go run ./cmd/supergrafo compat -raiz .. -base {{.BASE}} -excluir '{{.EXCLUIR}}' -wgc '{{.WGC}}' -inspector '{{.INSPECTOR}}'
+
+  graphql:casos:
+    desc: Casos de composición y compatibilidad con SDL de ejemplo (wgc y graphql-inspector reales)
+    dir: herramientas
+    env:
+      SV_WGC: '{{.WGC}}'
+      SV_INSPECTOR: '{{.INSPECTOR}}'
+    cmds:
+      - go test -count=1 -parallel 4 -run TestCompat ./supergrafo
 
   esquemas:validar:
     dir: herramientas

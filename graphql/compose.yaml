@@ -1,5 +1,5 @@
-# Entrada de `wgc router compose` (composición offline del subgrafo; ADR-008, 13 T1).
-# routing_url es solo para componer: el supergrafo real lo arma graphql-router (13).
+# Entrada de `wgc router compose` (composición offline del supergrafo; ADR-008, 13-graphql-lectura design §2).
+# graphql-router carga el supergrafo.json de cada versión: routing_url es la real (red interna de los compose).
 version: 1
 subgraphs:
   - name: organizacion

@@ -1,10 +1,13 @@
 # CI de contratos: flujos reutilizables de plataforma (01-plataforma design §5 y §7, T3/T8; H-PLT-07).
 # contratos.yml: lint (buf, Redocly, JSON Schema), buf breaking + compatibilidad de esquemas, stubs como artefacto.
+# supergrafo (13-graphql-lectura T2, H-GQL-01): casos de ejemplo, compatibilidad contra la última versión publicada
+# y supergrafo.json como artefacto. Un tag vX.Y.Z publica una versión: Release con supergrafo.json y su SHA-256.
 name: ci
 on:
   pull_request:
   push:
     branches: [master]
+    tags: ['v*']
 
 permissions:
   contents: read
@@ -19,3 +22,81 @@ jobs:
 
   secretos:
     uses: sygns13/sisventas-v2-plataforma/.github/workflows/secrets.yml@v1
+
+  supergrafo:
+    name: composición y compatibilidad del supergrafo
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # Con el historial completo llegan también los tags (la base de la comparación).
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: herramientas/go.mod
+          cache-dependency-path: herramientas/go.sum
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - uses: arduino/setup-task@v2
+        with:
+          version: 3.x
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Convenciones y composición
+        run: |
+          task graphql:convenciones
+          task graphql:componer
+          cd gen && sha256sum supergrafo.json | tee supergrafo.json.sha256
+
+      # BASE solo cuenta mientras no haya ningún tag vX.Y.Z.
+      - name: Compatibilidad contra la última versión publicada
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || 'HEAD^' }}
+          EXCLUIR: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+        run: task graphql:compat BASE="${BASE}" EXCLUIR="${EXCLUIR}"
+
+      # Corre aunque falle la compatibilidad, para reportar ambos.
+      - name: Casos con SDL de ejemplo
+        if: ${{ !cancelled() }}
+        run: task graphql:casos
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: supergrafo-${{ github.sha }}
+          path: |
+            gen/supergrafo.json
+            gen/supergrafo.json.sha256
+          if-no-files-found: error
+          retention-days: 30
+
+  publicar:
+    name: publicar la versión
+    if: github.ref_type == 'tag'
+    needs: [contratos, secretos, supergrafo]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      # Se publica el mismo archivo que se verificó, sin volver a componer.
+      - uses: actions/download-artifact@v5
+        with:
+          name: supergrafo-${{ github.sha }}
+
+      - name: Release con supergrafo.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if ! [[ "${TAG}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::${TAG} no es una versión vX.Y.Z"
+            exit 1
+          fi
+          sha256sum -c supergrafo.json.sha256
+          gh release create "${TAG}" supergrafo.json supergrafo.json.sha256 --verify-tag --title "${TAG}" --generate-notes
