@@ -62,6 +62,8 @@ paths:
                 $ref: '#/components/examples/ProductoAlta'
               conIsc:
                 $ref: '#/components/examples/ProductoAltaIsc'
+              conIscPrecioPublico:
+                $ref: '#/components/examples/ProductoAltaIscPrecioPublico'
       responses:
         '201':
           description: Producto creado
@@ -889,6 +891,29 @@ components:
           - unidadMedidaId: 01938f00-0000-7000-8000-0000000c0303
             factor: '1'
             esBase: true
+    ProductoAltaIscPrecioPublico:
+      value:
+        codigo: CER-355
+        nombre: Cerveza lata 355 ml
+        descripcion: null
+        categoriaId: 01938f00-0000-7000-8000-0000000c0002
+        marcaId: null
+        presentacionId: null
+        afectacionIgv: '10'
+        codigoTasa: null
+        isc:
+          sistema: '03'
+          tasa: '27.8'
+          precioSugerido: '4.5'
+        icbper: false
+        codigoProductoSunat: null
+        controlaLotes: false
+        stockMinimo: '20'
+        ubicacion: null
+        unidades:
+          - unidadMedidaId: 01938f00-0000-7000-8000-0000000c0303
+            factor: '1'
+            esBase: true
     ProductoCambio:
       value:
         codigo: PAP-A4-75
@@ -1064,6 +1089,14 @@ components:
           description: 'Catálogo SUNAT 08: 01 al valor, 03 precio de venta al público'
         tasa:
           $ref: '#/components/schemas/Porcentaje'
+        precioSugerido:
+          allOf:
+            - $ref: '#/components/schemas/DecimalPositivo'
+          description: >-
+            Precio de venta al público sugerido por el productor o importador, en soles por unidad base,
+            con ISC e IGV incluidos (TUO de la Ley del IGV, art. 56; R506). Solo en el sistema 03: en el 01 y
+            el 02 → 422. Obligatorio en el 03 al crear y modificar (422 si falta); en las respuestas puede
+            faltar en productos registrados antes de que existiera el campo (R507).
     IscMontoFijo:
       type: object
       description: ISC por monto fijo en soles por unidad base (P-SUN-22)
