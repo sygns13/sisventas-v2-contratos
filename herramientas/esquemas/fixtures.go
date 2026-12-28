@@ -17,21 +17,24 @@ type casoCalculo struct {
 		Lineas []struct {
 			LineaID string `json:"lineaId"`
 			Isc     *struct {
-				Sistema string `json:"sistema"`
+				Sistema *string `json:"sistema"`
+				Tasa    *string `json:"tasa"`
 			} `json:"isc"`
 		} `json:"lineas"`
 	} `json:"entrada"`
 	Esperado struct {
 		Lineas []struct {
-			LineaID    string `json:"lineaId"`
-			Afectacion string `json:"afectacionIgv"`
-			Base       string `json:"baseImponible"`
-			Igv        string `json:"igv"`
-			Isc        string `json:"isc"`
-			BaseIsc    string `json:"baseIsc"`
-			Icbper     string `json:"icbper"`
-			Descuento  string `json:"descuento"`
-			Total      string `json:"total"`
+			LineaID    string  `json:"lineaId"`
+			Afectacion string  `json:"afectacionIgv"`
+			Base       string  `json:"baseImponible"`
+			Igv        string  `json:"igv"`
+			Isc        string  `json:"isc"`
+			BaseIsc    string  `json:"baseIsc"`
+			SistemaIsc *string `json:"sistemaIsc"`
+			TasaIsc    *string `json:"tasaIsc"`
+			Icbper     string  `json:"icbper"`
+			Descuento  string  `json:"descuento"`
+			Total      string  `json:"total"`
 		} `json:"lineas"`
 		Totales map[string]string `json:"totales"`
 	} `json:"esperado"`
@@ -115,8 +118,16 @@ func validarCaso(esquema *jsonschema.Schema, ruta string) []string {
 		sumar := func(k, v string) { suma[k].Add(suma[k], rat(v)) }
 		sumar(map[string]string{"10": "gravado", "20": "exonerado", "30": "inafecto"}[l.Afectacion], l.Base)
 		sumar("afectoIsc", l.BaseIsc)
+		var sistema, tasa *string
+		if e.Isc != nil {
+			sistema, tasa = e.Isc.Sistema, e.Isc.Tasa
+		}
+		if texto(l.SistemaIsc) != texto(sistema) || texto(l.TasaIsc) != texto(tasa) {
+			problemas = append(problemas, fmt.Sprintf("línea %s: ISC %s con tasa %s; se espera %s con tasa %s",
+				l.LineaID, texto(l.SistemaIsc), texto(l.TasaIsc), texto(sistema), texto(tasa)))
+		}
 		// En el sistema 03 sale del precio sugerido: no se recalcula aquí.
-		if e.Isc == nil || e.Isc.Sistema != "03" {
+		if texto(sistema) != "03" {
 			base := "0.00"
 			if e.Isc != nil {
 				base = l.Base
@@ -146,4 +157,12 @@ func rat(s string) *big.Rat {
 		return new(big.Rat)
 	}
 	return r
+}
+
+// texto da "null" si el campo es nulo.
+func texto(s *string) string {
+	if s == nil {
+		return "null"
+	}
+	return *s
 }
