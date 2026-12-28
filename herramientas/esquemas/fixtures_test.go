@@ -32,6 +32,7 @@ func TestValidarCalculoDetecta(t *testing.T) {
 		{"total del documento", "igv-gravado-inafecto.json", `"inafecto": "50.00"`, `"inafecto": "51.00"`, "totales.inafecto"},
 		{"número en vez de string", "igv-gravado-inafecto.json", `"cantidad": "1"`, `"cantidad": 1`, "no valida"},
 		{"baseIsc sin ISC", "igv-gravado-inafecto.json", `"baseIsc": "0.00"`, `"baseIsc": "1.00"`, "baseIsc 1.00; se espera 0.00"},
+		{"tasaIsc sin ISC", "igv-gravado-inafecto.json", `"tasaIsc": null`, `"tasaIsc": "10"`, "ISC null con tasa 10; se espera null con tasa null"},
 		{"precio sugerido fuera del 03", "igv-gravado-inafecto.json", `"afectacionIgv": "10"
       }`, `"afectacionIgv": "10",
         "isc": { "sistema": "01", "tasa": "10", "precioSugerido": "5" }
