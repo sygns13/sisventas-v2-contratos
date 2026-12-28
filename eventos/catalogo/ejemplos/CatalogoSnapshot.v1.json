@@ -153,6 +153,42 @@
             "activo": true
           }
         ]
+      },
+      {
+        "id": "01938f00-0000-7000-8000-0000000d0003",
+        "codigo": "CER-355",
+        "nombre": "Cerveza lata 355 ml",
+        "tipoItem": "BIEN",
+        "categoriaId": "01938f00-0000-7000-8000-0000000c0002",
+        "marcaId": null,
+        "presentacionId": "01938f00-0000-7000-8000-0000000c0201",
+        "afectacionIgv": "10",
+        "codigoTasa": "IGV 18 %",
+        "isc": {
+          "sistema": "03",
+          "tasa": "27.8",
+          "precioSugerido": "4.5"
+        },
+        "icbper": false,
+        "codigoProductoSunat": "50202201",
+        "controlaLotes": true,
+        "stockMinimo": null,
+        "ubicacion": null,
+        "activo": true,
+        "version": 1,
+        "unidades": [
+          {
+            "id": "01938f00-0000-7000-8000-0000000d0301",
+            "unidadMedidaId": "01938f00-0000-7000-8000-0000000c0303",
+            "nombre": "Unidad",
+            "abreviatura": "UND",
+            "codigoUnidadSunat": "NIU",
+            "factor": "1",
+            "esBase": true,
+            "codigoBarras": null,
+            "activo": true
+          }
+        ]
       }
     ]
   }
