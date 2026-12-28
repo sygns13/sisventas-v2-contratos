@@ -1,0 +1,23 @@
+# Convenciones comunes de los subgrafos (13-graphql-lectura GQL-R3, L2). No es un subgrafo: no va en compose.yaml.
+# Cada SDL es autocontenido y repite lo que usa; `task graphql:convenciones` verifica que coincida con este archivo.
+# Un escalar nuevo se agrega primero aquí.
+
+"ISO-8601, sin hora (America/Lima, ADR-012)."
+scalar Date
+"ISO-8601 con zona (ADR-012)."
+scalar DateTime
+"String decimal (ADR-013)."
+scalar Decimal
+"Solo donde un JSON Schema publicado define la forma (p. ej. esquemas/promociones)."
+scalar JSON
+
+"""
+Forma de todo tipo `<X>Pagina`: estos campos más `items: [<X>!]!`, y ninguno más.
+El campo que lo devuelve recibe `pagina: Int = 0` (empieza en 0) y `tamano: Int = <1 a 100>`.
+Los subgrafos no declaran esta interfaz.
+"""
+interface Pagina {
+  total: Int!
+  pagina: Int!
+  tamano: Int!
+}

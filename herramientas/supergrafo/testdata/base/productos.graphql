@@ -1,0 +1,27 @@
+extend schema @link(url: "https://specs.apollo.dev/federation/v2.5", import: ["@key"])
+
+type Query {
+  productos(buscar: String, marcaId: ID, pagina: Int = 0, tamano: Int = 20): ProductoPagina!
+}
+
+type Producto @key(fields: "id") {
+  id: ID!
+  nombre: String!
+  precio: Decimal
+  tipo: TipoItem!
+  codigoAntiguo: String @deprecated(reason: "Usar id.")
+}
+
+type ProductoPagina {
+  items: [Producto!]!
+  total: Int!
+  pagina: Int!
+  tamano: Int!
+}
+
+enum TipoItem {
+  BIEN
+  SERVICIO
+}
+
+scalar Decimal
