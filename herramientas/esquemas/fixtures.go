@@ -15,8 +15,10 @@ type casoCalculo struct {
 	Nombre  string `json:"nombre"`
 	Entrada struct {
 		Lineas []struct {
-			LineaID string          `json:"lineaId"`
-			Isc     json.RawMessage `json:"isc"`
+			LineaID string `json:"lineaId"`
+			Isc     *struct {
+				Sistema string `json:"sistema"`
+			} `json:"isc"`
 		} `json:"lineas"`
 	} `json:"entrada"`
 	Esperado struct {
@@ -26,6 +28,7 @@ type casoCalculo struct {
 			Base       string `json:"baseImponible"`
 			Igv        string `json:"igv"`
 			Isc        string `json:"isc"`
+			BaseIsc    string `json:"baseIsc"`
 			Icbper     string `json:"icbper"`
 			Descuento  string `json:"descuento"`
 			Total      string `json:"total"`
@@ -111,8 +114,16 @@ func validarCaso(esquema *jsonschema.Schema, ruta string) []string {
 		}
 		sumar := func(k, v string) { suma[k].Add(suma[k], rat(v)) }
 		sumar(map[string]string{"10": "gravado", "20": "exonerado", "30": "inafecto"}[l.Afectacion], l.Base)
-		if len(e.Isc) > 0 {
-			sumar("afectoIsc", l.Base)
+		sumar("afectoIsc", l.BaseIsc)
+		// En el sistema 03 sale del precio sugerido: no se recalcula aquí.
+		if e.Isc == nil || e.Isc.Sistema != "03" {
+			base := "0.00"
+			if e.Isc != nil {
+				base = l.Base
+			}
+			if l.BaseIsc != base {
+				problemas = append(problemas, fmt.Sprintf("línea %s: baseIsc %s; se espera %s", l.LineaID, l.BaseIsc, base))
+			}
 		}
 		sumar("igv", l.Igv)
 		sumar("isc", l.Isc)
