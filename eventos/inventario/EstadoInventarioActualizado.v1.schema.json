@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "EstadoInventarioActualizado v1",
+  "description": "Cambió el estado del inventario del tenant (H-INV-09, ADR-014). Subject NATS: sv.inventario.estado_inventario_actualizado.v1. Productor: inventario. Consumidores: ventas, compras, reportes. Sobre subject = id del tenant; aggregateversion = version (07-inventario design §5).",
+  "allOf": [
+    {
+      "$ref": "../_comun/sobre.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "source": {
+      "const": "/sisventas/inventario"
+    },
+    "type": {
+      "const": "pe.sisventas.inventario.EstadoInventarioActualizado.v1"
+    },
+    "data": {
+      "type": "object",
+      "required": [
+        "estado",
+        "version"
+      ],
+      "properties": {
+        "estado": {
+          "$ref": "../_tipos/inventario.v1.schema.json#/$defs/EstadoInventario"
+        },
+        "version": {
+          "$ref": "../_tipos/inventario.v1.schema.json#/$defs/version"
+        }
+      }
+    }
+  }
+}

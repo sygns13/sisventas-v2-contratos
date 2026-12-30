@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ReservaLiberada v1",
+  "description": "Reserva liberada sin descontar stock (INV-R5). Subject NATS: sv.inventario.reserva_liberada.v1. Productor: inventario. Consumidores: ventas (informativo). Sobre subject = reservaId; aggregateversion = 2 (07-inventario design §5).",
+  "allOf": [
+    {
+      "$ref": "../_comun/sobre.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "source": {
+      "const": "/sisventas/inventario"
+    },
+    "type": {
+      "const": "pe.sisventas.inventario.ReservaLiberada.v1"
+    },
+    "data": {
+      "type": "object",
+      "required": [
+        "ventaId",
+        "reservaId",
+        "motivo"
+      ],
+      "properties": {
+        "ventaId": {
+          "$ref": "../_tipos/inventario.v1.schema.json#/$defs/uuid"
+        },
+        "reservaId": {
+          "$ref": "../_tipos/inventario.v1.schema.json#/$defs/uuid"
+        },
+        "motivo": {
+          "enum": [
+            "EXPIRADA",
+            "ANULADA"
+          ]
+        }
+      }
+    }
+  }
+}

@@ -19,6 +19,7 @@ import (
 const (
 	archivoComun   = "_comun.graphql"
 	archivoCompose = "compose.yaml"
+	dirPendientes  = "pendientes"
 	sufijoPagina   = "Pagina"
 	tamanoMaximo   = 100
 )
@@ -26,7 +27,9 @@ const (
 var archivoEnCompose = regexp.MustCompile(`(?m)^\s+file:\s*["']?(?:\./)?([^\s"'#]+)`)
 
 // Convenciones verifica cada SDL de dir contra _comun.graphql y que todos
-// estén en compose.yaml: uno sin registrar no se compondría, sin aviso.
+// estén en compose.yaml: uno sin registrar no se compondría, sin aviso. Los de
+// dir/pendientes (aprobados, aún sin servicio) cumplen lo mismo con su propio
+// compose.yaml y no pueden estar en el principal.
 func Convenciones(dir string) []string {
 	comun, err := leerSDL(filepath.Join(dir, archivoComun))
 	if err != nil {
@@ -67,6 +70,40 @@ func Convenciones(dir string) []string {
 	}
 	if subgrafos == 0 {
 		problemas = append(problemas, dir+": sin subgrafos")
+	}
+	return append(problemas, convencionesPendientes(dir, comun, registrados)...)
+}
+
+func convencionesPendientes(dir string, comun *ast.SchemaDocument, registrados []string) []string {
+	archivos, err := filepath.Glob(filepath.Join(dir, dirPendientes, "*.graphql"))
+	if err != nil {
+		return []string{err.Error()}
+	}
+	if len(archivos) == 0 {
+		return nil
+	}
+	compose, err := os.ReadFile(filepath.Join(dir, dirPendientes, archivoCompose))
+	if err != nil {
+		return []string{err.Error()}
+	}
+	var problemas []string
+	for _, ruta := range archivos {
+		nombre := filepath.Base(ruta)
+		lugar := dirPendientes + "/" + nombre
+		if slices.Contains(registrados, lugar) || slices.Contains(registrados, nombre) {
+			problemas = append(problemas, fmt.Sprintf("%s: está pendiente y también en %s", lugar, archivoCompose))
+		}
+		if !strings.Contains(string(compose), "file: ./"+nombre) {
+			problemas = append(problemas, fmt.Sprintf("%s: no está en %s/%s", lugar, dirPendientes, archivoCompose))
+		}
+		doc, err := leerSDL(ruta)
+		if err != nil {
+			problemas = append(problemas, err.Error())
+			continue
+		}
+		for _, p := range verificarSDL(comun, doc) {
+			problemas = append(problemas, lugar+": "+p)
+		}
 	}
 	return problemas
 }

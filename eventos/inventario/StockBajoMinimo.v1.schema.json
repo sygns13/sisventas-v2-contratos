@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "StockBajoMinimo v1",
+  "description": "El disponible cruzó hacia BAJO (H-INV-08). Subject NATS: sv.inventario.stock_bajo_minimo.v1. Productor: inventario. Consumidores: reportes; notificaciones (futuro). Sobre subject = productoId; aggregateversion = version de la existencia (07-inventario design §5).",
+  "allOf": [
+    {
+      "$ref": "../_comun/sobre.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "source": {
+      "const": "/sisventas/inventario"
+    },
+    "type": {
+      "const": "pe.sisventas.inventario.StockBajoMinimo.v1"
+    },
+    "data": {
+      "allOf": [
+        {
+          "$ref": "../_tipos/inventario.v1.schema.json#/$defs/Existencia"
+        },
+        {
+          "required": [
+            "minimo"
+          ],
+          "properties": {
+            "minimo": {
+              "$ref": "../_tipos/inventario.v1.schema.json#/$defs/decimal"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

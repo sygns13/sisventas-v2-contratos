@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "StockDescontado v1",
+  "description": "La reserva se convirtió en salida al confirmarse la venta (H-INV-01). Subject NATS: sv.inventario.stock_descontado.v1. Productor: inventario. Consumidores: ventas (informativo), reportes (costo de ventas). Sobre subject = ventaId; aggregateversion = 1 (07-inventario design §5).",
+  "allOf": [
+    {
+      "$ref": "../_comun/sobre.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "source": {
+      "const": "/sisventas/inventario"
+    },
+    "type": {
+      "const": "pe.sisventas.inventario.StockDescontado.v1"
+    },
+    "data": {
+      "type": "object",
+      "required": [
+        "ventaId",
+        "lineas"
+      ],
+      "properties": {
+        "ventaId": {
+          "$ref": "../_tipos/inventario.v1.schema.json#/$defs/uuid"
+        },
+        "reservaId": {
+          "anyOf": [
+            {
+              "$ref": "../_tipos/inventario.v1.schema.json#/$defs/uuid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "null o ausente = la venta se descontó sin reserva vigente."
+        },
+        "lineas": {
+          "type": "array",
+          "items": {
+            "$ref": "../_tipos/inventario.v1.schema.json#/$defs/LineaDescontada"
+          }
+        }
+      }
+    }
+  }
+}

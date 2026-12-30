@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "StockActualizado v1",
+  "description": "Cambió el físico o el reservado de un producto en un establecimiento. Subject NATS: sv.inventario.stock_actualizado.v1. Productor: inventario. Consumidores: reportes; se refleja a la UI (eventos.md §1.1). Sobre subject = productoId; aggregateversion = version de la existencia (07-inventario design §5).",
+  "allOf": [
+    {
+      "$ref": "../_comun/sobre.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "source": {
+      "const": "/sisventas/inventario"
+    },
+    "type": {
+      "const": "pe.sisventas.inventario.StockActualizado.v1"
+    },
+    "data": {
+      "$ref": "../_tipos/inventario.v1.schema.json#/$defs/Existencia"
+    }
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "StockReservado v1",
+  "description": "Reserva atómica de todas las líneas de una venta (H-INV-01, ADR-011). Subject NATS: sv.inventario.stock_reservado.v1. Productor: inventario. Consumidores: ventas. Sobre subject = reservaId; aggregateversion = 1 (07-inventario design §5).",
+  "allOf": [
+    {
+      "$ref": "../_comun/sobre.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "source": {
+      "const": "/sisventas/inventario"
+    },
+    "type": {
+      "const": "pe.sisventas.inventario.StockReservado.v1"
+    },
+    "data": {
+      "type": "object",
+      "required": [
+        "ventaId",
+        "reservaId",
+        "expiraEn",
+        "lineas"
+      ],
+      "properties": {
+        "ventaId": {
+          "$ref": "../_tipos/inventario.v1.schema.json#/$defs/uuid"
+        },
+        "reservaId": {
+          "$ref": "../_tipos/inventario.v1.schema.json#/$defs/uuid"
+        },
+        "expiraEn": {
+          "$ref": "../_tipos/inventario.v1.schema.json#/$defs/instante",
+          "description": "Sin VentaConfirmada antes de este instante, la reserva se libera (INV-R5)."
+        },
+        "lineas": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "../_tipos/inventario.v1.schema.json#/$defs/LineaReserva"
+          }
+        }
+      }
+    }
+  }
+}

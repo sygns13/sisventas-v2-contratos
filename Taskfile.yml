@@ -24,6 +24,7 @@ tasks:
       - task: openapi:lint
       - task: graphql:convenciones
       - task: graphql:componer
+      - task: graphql:pendientes
       - task: esquemas:validar
       - task: fixtures:validar
       - task: catalogos:verificar
@@ -63,6 +64,16 @@ tasks:
     cmds:
       - mkdir -p ../gen
       - '{{.WGC}} router compose -i compose.yaml -o ../gen/supergrafo.json'
+
+  graphql:pendientes:
+    desc: Composición de prueba con los SDL aprobados que su servicio aún no sirve (graphql/pendientes); no entra al supergrafo
+    dir: graphql/pendientes
+    env:
+      DISABLE_UPDATE_CHECK: "true"
+      COSMO_TELEMETRY_DISABLED: "true"
+    cmds:
+      - mkdir -p ../../gen
+      - '{{.WGC}} router compose -i compose.yaml -o ../../gen/supergrafo-pendientes.json'
 
   graphql:convenciones:
     desc: SDL de los subgrafos contra graphql/_comun.graphql (13 GQL-R3)

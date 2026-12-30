@@ -51,6 +51,7 @@ jobs:
         run: |
           task graphql:convenciones
           task graphql:componer
+          task graphql:pendientes
           cd gen && sha256sum supergrafo.json | tee supergrafo.json.sha256
 
       # BASE solo cuenta mientras no haya ningún tag vX.Y.Z.

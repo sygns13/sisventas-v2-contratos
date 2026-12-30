@@ -90,3 +90,38 @@ func TestConvencionesSinSubgrafos(t *testing.T) {
 		t.Fatalf("problemas: %q", p)
 	}
 }
+
+// Un SDL pendiente cumple las mismas reglas, va en su propio compose.yaml y no en el principal.
+func TestConvenciones_Pendientes(t *testing.T) {
+	const sdl = "type Query {\n  lotes: [String!]!\n}\n"
+	for _, c := range []struct{ nombre, sdl, compose, principal, mensaje string }{
+		{"cumple", sdl, "file: ./lotes.graphql", "", ""},
+		{"sin componer", sdl, "file: ./otro.graphql", "", "pendientes/lotes.graphql: no está en pendientes/compose.yaml"},
+		{"Float", "type Query {\n  costo: Float\n}\n", "file: ./lotes.graphql", "", "pendientes/lotes.graphql: Query.costo: Float no se admite"},
+		{"también en el principal", sdl, "file: ./lotes.graphql", "\n      file: ./pendientes/lotes.graphql\n", "está pendiente y también en compose.yaml"},
+	} {
+		t.Run(c.nombre, func(t *testing.T) {
+			dir := ejemplo(t)
+			if err := os.Mkdir(filepath.Join(dir, dirPendientes), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			principal, err := os.ReadFile(filepath.Join(dir, archivoCompose))
+			if err != nil {
+				t.Fatal(err)
+			}
+			for ruta, texto := range map[string]string{
+				archivoCompose:                   string(principal) + c.principal,
+				dirPendientes + "/lotes.graphql": c.sdl,
+				dirPendientes + "/compose.yaml":  c.compose,
+			} {
+				if err := os.WriteFile(filepath.Join(dir, ruta), []byte(texto), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			problemas := strings.Join(Convenciones(dir), "\n")
+			if c.mensaje == "" && problemas != "" || !strings.Contains(problemas, c.mensaje) {
+				t.Fatalf("se esperaba %q, fue:\n%s", c.mensaje, problemas)
+			}
+		})
+	}
+}

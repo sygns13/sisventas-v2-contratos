@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "InventarioSnapshot v1",
+  "description": "Página de la instantánea del tenant, con el kardex histórico, para reconstruir réplicas (SolicitarSnapshots o migración; ADR-015 §7, 12-reportes design §4). Nunca dispara efectos de negocio. Subject NATS: sv.inventario.inventario_snapshot.v1. Productor: inventario. Consumidores: reportes. Sobre subject = snapshotId; aggregateversion = pagina (07-inventario design §5).",
+  "allOf": [
+    {
+      "$ref": "../_comun/sobre.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "source": {
+      "const": "/sisventas/inventario"
+    },
+    "type": {
+      "const": "pe.sisventas.inventario.InventarioSnapshot.v1"
+    },
+    "data": {
+      "type": "object",
+      "required": [
+        "snapshotId",
+        "pagina",
+        "ultima",
+        "estado",
+        "existencias",
+        "lotes",
+        "documentos"
+      ],
+      "properties": {
+        "snapshotId": {
+          "$ref": "../_tipos/inventario.v1.schema.json#/$defs/uuid"
+        },
+        "pagina": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "ultima": {
+          "type": "boolean"
+        },
+        "estado": {
+          "$ref": "../_tipos/inventario.v1.schema.json#/$defs/EstadoInventario"
+        },
+        "existencias": {
+          "type": "array",
+          "items": {
+            "$ref": "../_tipos/inventario.v1.schema.json#/$defs/Existencia"
+          }
+        },
+        "lotes": {
+          "type": "array",
+          "items": {
+            "$ref": "../_tipos/inventario.v1.schema.json#/$defs/Lote"
+          }
+        },
+        "documentos": {
+          "type": "array",
+          "description": "En orden de registro. Un documento grande puede repetirse en varias páginas, cada una con parte de sus movimientos.",
+          "items": {
+            "$ref": "../_tipos/inventario.v1.schema.json#/$defs/DocumentoMovimiento"
+          }
+        },
+        "movimientosHasta": {
+          "anyOf": [
+            {
+              "$ref": "../_tipos/inventario.v1.schema.json#/$defs/instante"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Cursor de fecha: registradoEn del último movimiento de la página; null = sin movimientos."
+        }
+      }
+    }
+  }
+}

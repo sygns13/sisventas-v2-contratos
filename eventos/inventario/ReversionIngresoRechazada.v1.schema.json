@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ReversionIngresoRechazada v1",
+  "description": "No se pudo revertir el ingreso de una compra: el disponible no alcanza. No se aplicó nada (H-INV-03). Subject NATS: sv.inventario.reversion_ingreso_rechazada.v1. Productor: inventario. Consumidores: compras. Sobre subject = compraId; aggregateversion = la del evento IngresoMercaderiaRevertido (07-inventario design §5).",
+  "allOf": [
+    {
+      "$ref": "../_comun/sobre.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "source": {
+      "const": "/sisventas/inventario"
+    },
+    "type": {
+      "const": "pe.sisventas.inventario.ReversionIngresoRechazada.v1"
+    },
+    "data": {
+      "type": "object",
+      "required": [
+        "compraId",
+        "lineas"
+      ],
+      "properties": {
+        "compraId": {
+          "$ref": "../_tipos/inventario.v1.schema.json#/$defs/uuid"
+        },
+        "lineas": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "../_tipos/inventario.v1.schema.json#/$defs/LineaFaltante"
+          }
+        }
+      }
+    }
+  }
+}
