@@ -1,0 +1,59 @@
+{
+  "specversion": "1.0",
+  "id": "01938f5e-7c1a-7b3e-9d2f-4a6b8c0d7008",
+  "source": "/sisventas/inventario",
+  "type": "pe.sisventas.inventario.TransferenciaRegistrada.v1",
+  "subject": "01938f00-0000-7000-8000-0000000f0001",
+  "time": "2026-12-30T15:04:05.123Z",
+  "datacontenttype": "application/json",
+  "tenantid": "01938f00-0000-7000-8000-00000000e001",
+  "correlationid": "01938f5e-5000-7000-8000-000000000701",
+  "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+  "aggregateversion": 1,
+  "data": {
+    "transferenciaId": "01938f00-0000-7000-8000-0000000f0001",
+    "origen": {
+      "establecimientoId": "01938f00-0000-7000-8000-0000000a0000",
+      "codigoSunat": "0000",
+      "nombre": "Principal",
+      "direccion": "Av. Arequipa 100",
+      "ubigeo": "150101"
+    },
+    "destino": {
+      "establecimientoId": "01938f00-0000-7000-8000-0000000a0001",
+      "codigoSunat": "0001",
+      "nombre": "Almacén Norte",
+      "direccion": "Av. Túpac Amaru 500",
+      "ubigeo": "150101"
+    },
+    "lineas": [
+      {
+        "productoId": "01938f00-0000-7000-8000-0000000d0001",
+        "codigo": "PAP-A4",
+        "descripcion": "Papel bond A4",
+        "unidadSunat": "BX",
+        "cantidad": "2",
+        "cantidadBase": "24",
+        "loteId": "01938f00-0000-7000-8000-0000000e0001"
+      }
+    ],
+    "requiereGuia": true,
+    "motivoTraslado": "04",
+    "datosTraslado": {
+      "fechaInicio": "2026-12-31",
+      "modalidad": "02",
+      "vehiculo": {
+        "placa": "ABC123"
+      },
+      "conductor": {
+        "tipoDocumento": "1",
+        "numeroDocumento": "00000000",
+        "nombres": "Conductor",
+        "apellidos": "De Ejemplo",
+        "licencia": "Q00000000"
+      },
+      "pesoBrutoTotal": "48.5",
+      "unidadPeso": "KGM"
+    }
+  }
+}

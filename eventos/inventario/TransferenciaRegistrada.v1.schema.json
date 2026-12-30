@@ -1,0 +1,114 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "TransferenciaRegistrada v1",
+  "description": "Transferencia inmediata entre establecimientos (H-INV-06). Subject NATS: sv.inventario.transferencia_registrada.v1. Productor: inventario. Consumidores: facturacion (si requiereGuia), reportes. Sobre subject = id del documento; aggregateversion = 1 (07-inventario design §5).",
+  "allOf": [
+    {
+      "$ref": "../_comun/sobre.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "source": {
+      "const": "/sisventas/inventario"
+    },
+    "type": {
+      "const": "pe.sisventas.inventario.TransferenciaRegistrada.v1"
+    },
+    "data": {
+      "type": "object",
+      "required": [
+        "transferenciaId",
+        "origen",
+        "destino",
+        "lineas",
+        "requiereGuia"
+      ],
+      "properties": {
+        "transferenciaId": {
+          "$ref": "../_tipos/inventario.v1.schema.json#/$defs/uuid",
+          "description": "= id del documento de movimiento."
+        },
+        "origen": {
+          "$ref": "../_tipos/traslado.v1.schema.json#/$defs/PuntoTraslado"
+        },
+        "destino": {
+          "$ref": "../_tipos/traslado.v1.schema.json#/$defs/PuntoTraslado"
+        },
+        "lineas": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "productoId",
+              "codigo",
+              "descripcion",
+              "unidadSunat",
+              "cantidad",
+              "cantidadBase"
+            ],
+            "properties": {
+              "productoId": {
+                "$ref": "../_tipos/inventario.v1.schema.json#/$defs/uuid"
+              },
+              "codigo": {
+                "type": "string",
+                "minLength": 1
+              },
+              "descripcion": {
+                "type": "string",
+                "minLength": 1
+              },
+              "unidadSunat": {
+                "type": "string",
+                "pattern": "^[0-9A-Z]{2,3}$",
+                "description": "Catálogo SUNAT 03."
+              },
+              "cantidad": {
+                "$ref": "../_tipos/inventario.v1.schema.json#/$defs/decimalPositivo",
+                "description": "En la unidad indicada."
+              },
+              "cantidadBase": {
+                "$ref": "../_tipos/inventario.v1.schema.json#/$defs/decimalPositivo"
+              },
+              "loteId": {
+                "anyOf": [
+                  {
+                    "$ref": "../_tipos/inventario.v1.schema.json#/$defs/uuid"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Lote de origen."
+              }
+            }
+          }
+        },
+        "requiereGuia": {
+          "type": "boolean"
+        },
+        "motivoTraslado": {
+          "const": "04",
+          "description": "Catálogo SUNAT 20: traslado entre establecimientos de la misma empresa."
+        },
+        "datosTraslado": {
+          "$ref": "../_tipos/traslado.v1.schema.json#/$defs/DatosTraslado"
+        }
+      },
+      "if": {
+        "properties": {
+          "requiereGuia": {
+            "const": true
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "motivoTraslado",
+          "datosTraslado"
+        ]
+      }
+    }
+  }
+}

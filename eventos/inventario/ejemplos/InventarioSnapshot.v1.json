@@ -1,0 +1,82 @@
+{
+  "specversion": "1.0",
+  "id": "01938f5e-7c1a-7b3e-9d2f-4a6b8c0d7013",
+  "source": "/sisventas/inventario",
+  "type": "pe.sisventas.inventario.InventarioSnapshot.v1",
+  "subject": "01938f00-0000-7000-8000-0000000b0201",
+  "time": "2026-12-30T15:04:05.123Z",
+  "datacontenttype": "application/json",
+  "tenantid": "01938f00-0000-7000-8000-00000000e001",
+  "correlationid": "01938f5e-5000-7000-8000-000000000701",
+  "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+  "aggregateversion": 1,
+  "data": {
+    "snapshotId": "01938f00-0000-7000-8000-0000000b0201",
+    "pagina": 1,
+    "ultima": true,
+    "estado": "ACTIVO",
+    "existencias": [
+      {
+        "productoId": "01938f00-0000-7000-8000-0000000d0001",
+        "establecimientoId": "01938f00-0000-7000-8000-0000000a0000",
+        "fisico": "40",
+        "reservado": "12",
+        "disponible": "28",
+        "minimo": "10",
+        "estado": "OK",
+        "costoPromedio": "3.25",
+        "version": 7
+      }
+    ],
+    "lotes": [
+      {
+        "id": "01938f00-0000-7000-8000-0000000e0001",
+        "productoId": "01938f00-0000-7000-8000-0000000d0001",
+        "establecimientoId": "01938f00-0000-7000-8000-0000000a0000",
+        "codigo": "L-2026-01",
+        "fechaIngreso": "2026-12-01",
+        "fechaVencimiento": "2027-06-30",
+        "fisico": "40",
+        "reservado": "12",
+        "orden": 1,
+        "activo": true,
+        "version": 3
+      }
+    ],
+    "documentos": [
+      {
+        "id": "01938f00-0000-7000-8000-0000000f0001",
+        "tipo": "RETIRO",
+        "establecimientoId": "01938f00-0000-7000-8000-0000000a0000",
+        "establecimientoDestinoId": null,
+        "motivoCodigo": "MERMA",
+        "motivo": "Caja mojada",
+        "referencia": null,
+        "esConteoInicial": false,
+        "creadoPor": "01938f00-0000-7000-8000-000000090001",
+        "creadoEn": "2026-12-30T15:04:05.123Z",
+        "movimientos": [
+          {
+            "id": "01938f00-0000-7000-8000-0000000f0101",
+            "tipo": "RETIRO",
+            "productoId": "01938f00-0000-7000-8000-0000000d0001",
+            "establecimientoId": "01938f00-0000-7000-8000-0000000a0000",
+            "loteId": "01938f00-0000-7000-8000-0000000e0001",
+            "cantidadBase": "-24",
+            "saldoBase": "16",
+            "costoUnitario": "3.25",
+            "costoPromedioResultante": "3.25",
+            "origen": {
+              "productoUnidadId": "01938f00-0000-7000-8000-0000000d0102",
+              "cantidad": "2",
+              "factor": "12"
+            },
+            "fechaNegocio": "2026-12-30",
+            "registradoEn": "2026-12-30T15:04:05.123Z"
+          }
+        ]
+      }
+    ],
+    "movimientosHasta": "2026-12-30T15:04:05.123Z"
+  }
+}

@@ -1,0 +1,24 @@
+# Composición de los subgrafos publicados con los de esta carpeta: SDL aprobados cuyo servicio aún no los sirve.
+# No entran al supergrafo que carga graphql-router. Al implementarlo, el SDL pasa a ../ y se registra en ../compose.yaml.
+version: 1
+subgraphs:
+  - name: organizacion
+    routing_url: http://organizacion:8080/graphql
+    schema:
+      file: ../organizacion.graphql
+  - name: catalogo
+    routing_url: http://catalogo:8080/graphql
+    schema:
+      file: ../catalogo.graphql
+  - name: clientes
+    routing_url: http://clientes:8080/graphql
+    schema:
+      file: ../clientes.graphql
+  - name: precios
+    routing_url: http://precios:8080/graphql
+    schema:
+      file: ../precios.graphql
+  - name: inventario
+    routing_url: http://inventario:8080/graphql
+    schema:
+      file: ./inventario.graphql

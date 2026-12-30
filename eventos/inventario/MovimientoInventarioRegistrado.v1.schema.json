@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MovimientoInventarioRegistrado v1",
+  "description": "Documento de movimiento con todas sus líneas de kardex (INV-R3). Un evento por documento. Subject NATS: sv.inventario.movimiento_inventario_registrado.v1. Productor: inventario. Consumidores: reportes (kardex valorizado). Sobre subject = id del documento; aggregateversion = 1 (07-inventario design §5).",
+  "allOf": [
+    {
+      "$ref": "../_comun/sobre.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "source": {
+      "const": "/sisventas/inventario"
+    },
+    "type": {
+      "const": "pe.sisventas.inventario.MovimientoInventarioRegistrado.v1"
+    },
+    "data": {
+      "$ref": "../_tipos/inventario.v1.schema.json#/$defs/DocumentoMovimiento"
+    }
+  }
+}

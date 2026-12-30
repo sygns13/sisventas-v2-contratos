@@ -1,0 +1,224 @@
+# Subgrafo de lectura de Inventario (07-inventario design §4.3; ADR-008, Cosmo). PENDIENTE: lo implementa 07 T8.
+# Tenant siempre del token; todo requiere inventario:leer (requirements §5.1). Cantidades en unidad base (INV-R1).
+# La suscripción stockActualizado y su entidad StockEstablecimiento (eventos.md §1.1, R551) las agrega T8, con el SDL de eventos.
+extend schema @link(url: "https://specs.apollo.dev/federation/v2.5", import: ["@key"])
+
+type Query {
+  """
+  Existencias de un establecimiento, por nombre de producto. buscar: palabras del código o del nombre, sin tildes.
+  pagina empieza en 0; tamano, hasta 100.
+  """
+  inventario(
+    establecimientoId: ID!
+    estado: EstadoStock
+    categoriaId: ID
+    marcaId: ID
+    buscar: String
+    pagina: Int = 0
+    tamano: Int = 50
+  ): ExistenciasPagina!
+  "Filtros con conteo de la pantalla de Inventario."
+  conteosPorEstado(establecimientoId: ID!): ConteosEstado!
+  "situacion sin valor = todas."
+  lotes(establecimientoId: ID, productoId: ID, situacion: SituacionLote): [Lote!]!
+  "Kardex, del más reciente al más antiguo. desde y hasta: fechas de negocio, inclusive. tamano, hasta 100."
+  movimientos(
+    establecimientoId: ID
+    productoId: ID
+    tipo: [TipoMovimiento!]
+    desde: Date
+    hasta: Date
+    pagina: Int = 0
+    tamano: Int = 50
+  ): MovimientoPagina!
+  "Documentos del día (America/Lima)."
+  movimientosHoy(establecimientoId: ID!): [DocumentoMovimiento!]!
+  transferencias(desde: Date, hasta: Date, estadoGuia: EstadoGuia): [Transferencia!]!
+  estadoInventario: EstadoInventario!
+}
+
+type Producto @key(fields: "id") {
+  id: ID!
+  "null = sin existencias en el establecimiento (R350) o módulo Inventario apagado."
+  existencias(establecimientoId: ID!): Existencias
+  existenciasPorEstablecimiento: [Existencias!]!
+}
+
+type Establecimiento @key(fields: "id", resolvable: false) {
+  id: ID!
+}
+
+type ProductoUnidad @key(fields: "id", resolvable: false) {
+  id: ID!
+}
+
+type Existencias {
+  producto: Producto!
+  establecimiento: Establecimiento!
+  fisicoBase: Decimal!
+  reservadoBase: Decimal!
+  "fisicoBase − reservadoBase."
+  disponibleBase: Decimal!
+  "Stock mínimo del producto en Catálogo."
+  minimo: Decimal
+  estado: EstadoStock!
+  "Soles por unidad base."
+  costoPromedio: Decimal
+  "vigentes: solo los activos y no vencidos."
+  lotes(vigentes: Boolean = true): [Lote!]!
+}
+
+type ExistenciasPagina {
+  total: Int!
+  pagina: Int!
+  tamano: Int!
+  items: [Existencias!]!
+}
+
+type ConteosEstado {
+  todos: Int!
+  bajo: Int!
+  agotado: Int!
+}
+
+type Lote {
+  id: ID!
+  producto: Producto!
+  establecimiento: Establecimiento!
+  codigo: String!
+  fechaIngreso: Date!
+  fechaVencimiento: Date
+  "null = sin fecha de vencimiento."
+  situacion: SituacionLote
+  fisicoBase: Decimal!
+  reservadoBase: Decimal!
+  "Orden manual de salida; a igual orden, sale antes el que vence antes (R275)."
+  orden: Int!
+  activo: Boolean!
+  "Para If-Match en PUT /lotes/{id}."
+  version: Int!
+}
+
+type Movimiento {
+  id: ID!
+  documento: DocumentoMovimiento!
+  tipo: TipoMovimiento!
+  producto: Producto!
+  establecimiento: Establecimiento!
+  lote: Lote
+  "Con signo: positivo entra, negativo sale."
+  cantidadBase: Decimal!
+  "Existencia física después del movimiento."
+  saldoBase: Decimal!
+  costoUnitario: Decimal
+  "Unidad y cantidad con que se registró; null = en unidad base."
+  unidadOrigen: ProductoUnidad
+  cantidadOrigen: Decimal
+  fechaNegocio: Date!
+  registradoEn: DateTime!
+}
+
+type MovimientoPagina {
+  total: Int!
+  pagina: Int!
+  tamano: Int!
+  items: [Movimiento!]!
+}
+
+type DocumentoMovimiento {
+  id: ID!
+  tipo: TipoDocumentoMovimiento!
+  establecimiento: Establecimiento!
+  "Solo en TRANSFERENCIA."
+  establecimientoDestino: Establecimiento
+  motivoCodigo: String
+  motivo: String
+  "Venta o compra que lo originó."
+  referencia: ReferenciaMovimiento
+  creadoEn: DateTime!
+  movimientos: [Movimiento!]!
+}
+
+type ReferenciaMovimiento {
+  tipo: String!
+  valor: String!
+}
+
+type Transferencia {
+  "Id del documento de movimiento."
+  id: ID!
+  origen: Establecimiento!
+  destino: Establecimiento!
+  motivo: String
+  "null = sin guía."
+  guia: GuiaTransferencia
+  creadoEn: DateTime!
+  movimientos: [Movimiento!]!
+}
+
+type GuiaTransferencia {
+  estado: EstadoGuia!
+  serie: String
+  numero: String
+}
+
+enum EstadoStock {
+  OK
+  "Disponible menor o igual al mínimo."
+  BAJO
+  "Disponible 0."
+  AGOTADO
+}
+
+enum SituacionLote {
+  VIGENTE
+  "Vence en los próximos días (30 por defecto)."
+  POR_VENCER
+  VENCIDO
+}
+
+enum EstadoGuia {
+  PENDIENTE
+  ACEPTADA
+  RECHAZADA
+}
+
+enum EstadoInventario {
+  ACTIVO
+  APAGADO
+  "Falta cerrar el conteo inicial: Ventas aún no reserva."
+  INICIALIZANDO
+}
+
+enum TipoDocumentoMovimiento {
+  RETIRO
+  INGRESO_LIBRE
+  AJUSTE
+  TRANSFERENCIA
+  VENTA
+  COMPRA
+  REVERSION
+  INICIAL
+}
+
+enum TipoMovimiento {
+  SALIDA_VENTA
+  INGRESO_COMPRA
+  RETIRO
+  INGRESO_LIBRE
+  AJUSTE
+  TRANSFERENCIA_SALIDA
+  TRANSFERENCIA_INGRESO
+  REVERSION_VENTA
+  REVERSION_COMPRA
+  INICIAL
+  "Venta confirmada sin stock suficiente (H-INV-01)."
+  FALTANTE_VENTA
+}
+
+"ISO-8601, sin hora (America/Lima, ADR-012)."
+scalar Date
+"ISO-8601 con zona (ADR-012)."
+scalar DateTime
+"String decimal (ADR-013)."
+scalar Decimal

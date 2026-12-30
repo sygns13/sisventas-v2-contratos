@@ -1,0 +1,903 @@
+openapi: 3.1.0
+info:
+  title: sisventas v2 — inventario
+  version: 1.0.0
+  description: |
+    Comandos REST de Inventario (07-inventario design §4.1; ADR-003). Las lecturas van por el subgrafo GraphQL
+    `inventario` (design §4.3); las consultas de otros servicios, por gRPC (design §4.2).
+
+    - El tenant sale siempre del token (ADR-005); ninguna ruta ni cuerpo lleva `empresaId`.
+    - `x-permiso`: permiso requerido (requirements §5.1). Sin él → 403.
+    - Con el módulo Inventario apagado, todo comando responde 409 (H-INV-09, ADR-014).
+    - Las altas exigen `Idempotency-Key`: repetirla con el mismo cuerpo devuelve la respuesta original
+      (`Idempotent-Replayed: true`); con otro cuerpo, 422; mientras la petición original sigue en curso, 409.
+    - Un documento es atómico: si una línea falla, no se registra ninguna. Los 422 detallan `errors[campo]`, con un
+      error por línea (`lineas[0].disponible`).
+    - Las salidas se validan contra el disponible (físico − reservado), no contra el físico (INV-R6).
+    - Decimales como string (ADR-013). Un campo desconocido → 422.
+    - Errores en RFC 9457.
+  license:
+    name: Propietaria
+    identifier: LicenseRef-Propietaria
+servers:
+  - url: /api/inventario
+    description: Detrás de Traefik (mismo host que el frontend)
+security:
+  - bearer: []
+tags:
+  - name: movimientos
+    description: Retiros, ingresos libres, ajustes y transferencias (H-INV-04, H-INV-05, H-INV-06)
+  - name: lotes
+    description: Lotes y su orden de salida (H-INV-07)
+  - name: conteo-inicial
+    description: Conteo al reactivar el módulo (H-INV-09)
+paths:
+  /movimientos:
+    post:
+      tags: [movimientos]
+      operationId: registrarMovimiento
+      summary: Registrar un retiro o un ingreso libre
+      description: |
+        Convierte cada línea a unidad base y registra el kardex (H-INV-04). Reglas (422 en el campo):
+        - el establecimiento debe existir y estar activo (R176); el producto y la unidad, existir;
+        - una salida no supera el disponible del producto ni, si se indica, el del lote;
+        - si el producto controla lotes, un ingreso indica `loteId` o `loteNuevo`.
+
+        Publica `MovimientoInventarioRegistrado`, `StockActualizado` y, si corresponde, `StockBajoMinimo` y `LoteActualizado`.
+      x-permiso: inventario:movimientos
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MovimientoDatos'
+            examples:
+              ejemplo:
+                $ref: '#/components/examples/MovimientoDatos'
+      responses:
+        '201':
+          description: Documento registrado, con sus movimientos
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentoMovimiento'
+              examples:
+                ejemplo:
+                  $ref: '#/components/examples/DocumentoRetiro'
+        '400':
+          $ref: '#/components/responses/Problema'
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '409':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaValidacion'
+  /ajustes:
+    post:
+      tags: [movimientos]
+      operationId: registrarAjuste
+      summary: Registrar un ajuste por conteo
+      description: |
+        Registra la diferencia entre lo contado y el físico (H-INV-05). No acepta cantidades negativas. Reglas (422 en el campo):
+        - lo contado no puede ser menor que lo reservado por ventas en curso;
+        - si el producto controla lotes, se cuenta por lote;
+        - `inicial: true` solo mientras el inventario está `INICIALIZANDO` (H-INV-09).
+
+        Una línea sin diferencia no genera movimiento. Publica los mismos eventos que `POST /movimientos`.
+      x-permiso: inventario:movimientos
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AjusteDatos'
+            examples:
+              ejemplo:
+                $ref: '#/components/examples/AjusteDatos'
+      responses:
+        '201':
+          description: Documento registrado, con sus movimientos
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentoMovimiento'
+              examples:
+                ejemplo:
+                  $ref: '#/components/examples/DocumentoAjuste'
+        '400':
+          $ref: '#/components/responses/Problema'
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '409':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaValidacion'
+  /transferencias:
+    post:
+      tags: [movimientos]
+      operationId: registrarTransferencia
+      summary: Transferir entre establecimientos
+      description: |
+        Salida del origen e ingreso en el destino en una sola operación; conserva lote y vencimiento (H-INV-06). El origen y el
+        destino pueden estar inactivos (R175). Un lote vencido no se elige automáticamente (INV-R4).
+
+        Con `guia.requerida`, Facturación emite la guía de remisión después: la respuesta la trae en `PENDIENTE`. Publica
+        `TransferenciaRegistrada`, `MovimientoInventarioRegistrado` y `StockActualizado`.
+      x-permiso: inventario:movimientos
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TransferenciaDatos'
+            examples:
+              ejemplo:
+                $ref: '#/components/examples/TransferenciaDatos'
+      responses:
+        '201':
+          description: Documento registrado, con sus movimientos
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentoMovimiento'
+              examples:
+                ejemplo:
+                  $ref: '#/components/examples/DocumentoTransferencia'
+        '400':
+          $ref: '#/components/responses/Problema'
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '409':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaValidacion'
+  /lotes/orden:
+    put:
+      tags: [lotes]
+      operationId: ordenarLotes
+      summary: Ordenar los lotes de un producto
+      description: |
+        `loteIds` lleva todos los lotes activos del producto en el establecimiento, en el orden en que deben salir; si
+        falta o sobra alguno → 422. Repetirlo da el mismo resultado. Publica `LoteActualizado` por cada lote que cambió.
+      x-permiso: inventario:movimientos
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrdenLotesDatos'
+            examples:
+              ejemplo:
+                $ref: '#/components/examples/OrdenLotesDatos'
+      responses:
+        '204':
+          description: Orden guardado
+        '400':
+          $ref: '#/components/responses/Problema'
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '409':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaValidacion'
+  /lotes/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdLote'
+    put:
+      tags: [lotes]
+      operationId: modificarLote
+      summary: Modificar un lote
+      description: |
+        Reemplaza el código y el vencimiento. El código es único por producto y establecimiento. Publica `LoteActualizado`.
+      x-permiso: inventario:movimientos
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoteDatos'
+            examples:
+              ejemplo:
+                $ref: '#/components/examples/LoteDatos'
+      responses:
+        '200':
+          description: Lote modificado
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Lote'
+              examples:
+                ejemplo:
+                  $ref: '#/components/examples/Lote'
+        '400':
+          $ref: '#/components/responses/Problema'
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '404':
+          $ref: '#/components/responses/Problema'
+        '409':
+          $ref: '#/components/responses/Problema'
+        '412':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaValidacion'
+  /lotes/{id}/desactivar:
+    parameters:
+      - $ref: '#/components/parameters/IdLote'
+    post:
+      tags: [lotes]
+      operationId: desactivarLote
+      summary: Desactivar un lote
+      description: |
+        422 si tiene existencias o reservas: primero hay que retirarlo o ajustarlo. Publica `LoteActualizado`.
+      x-permiso: inventario:movimientos
+      responses:
+        '204':
+          description: Desactivado (idempotente)
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '404':
+          $ref: '#/components/responses/Problema'
+        '409':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaValidacion'
+  /conteo-inicial/{establecimientoId}/cerrar:
+    parameters:
+      - name: establecimientoId
+        in: path
+        required: true
+        description: UUIDv7 del establecimiento
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [conteo-inicial]
+      operationId: cerrarConteoInicial
+      summary: Cerrar el conteo inicial de un establecimiento
+      description: |
+        Al cerrar el último establecimiento activo, el inventario pasa a `ACTIVO` y publica
+        `EstadoInventarioActualizado`: Ventas vuelve a reservar stock. 409 si no está `INICIALIZANDO`.
+      x-permiso: inventario:movimientos
+      responses:
+        '200':
+          description: Conteo cerrado (idempotente mientras falten otros)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConteoInicial'
+              examples:
+                ejemplo:
+                  $ref: '#/components/examples/ConteoInicial'
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '404':
+          $ref: '#/components/responses/Problema'
+        '409':
+          $ref: '#/components/responses/Problema'
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: |
+        Clave de idempotencia del alta. Misma clave y mismo cuerpo → respuesta original;
+        otro cuerpo → 422; original en curso → 409.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 128
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      description: Versión conocida del recurso, entre comillas (p. ej. `"3"`); 412 si cambió
+      schema:
+        type: string
+        pattern: '^"[1-9][0-9]*"$'
+    IdLote:
+      name: id
+      in: path
+      required: true
+      description: UUIDv7 del lote del tenant del token (de otro tenant → 404)
+      schema:
+        type: string
+        format: uuid
+  headers:
+    ETag:
+      description: Nueva versión del recurso, entre comillas
+      schema:
+        type: string
+        pattern: '^"[1-9][0-9]*"$'
+  responses:
+    Problema:
+      description: Error (RFC 9457)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problema'
+    ProblemaValidacion:
+      description: Error de validación (RFC 9457 con errores por campo)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemaValidacion'
+          examples:
+            lineas:
+              value:
+                type: about:blank
+                title: Datos inválidos
+                status: 422
+                detail: Revise los campos marcados.
+                errors:
+                  lineas[0].disponible: [Solo hay 5 unidades disponibles]
+  examples:
+    MovimientoDatos:
+      value:
+        tipo: RETIRO
+        establecimientoId: '01938f00-0000-7000-8000-0000000a0000'
+        motivoCodigo: MERMA
+        motivo: Caja mojada
+        lineas:
+          - productoId: '01938f00-0000-7000-8000-0000000d0001'
+            productoUnidadId: '01938f00-0000-7000-8000-0000000d0102'
+            cantidad: '2'
+            loteId: '01938f00-0000-7000-8000-0000000e0001'
+    DocumentoRetiro:
+      value:
+        id: '01938f00-0000-7000-8000-0000000f0001'
+        tipo: RETIRO
+        establecimientoId: '01938f00-0000-7000-8000-0000000a0000'
+        establecimientoDestinoId: null
+        motivoCodigo: MERMA
+        motivo: Caja mojada
+        esConteoInicial: false
+        guia: null
+        creadoEn: '2026-12-30T15:04:05Z'
+        movimientos:
+          - id: '01938f00-0000-7000-8000-0000000f0101'
+            tipo: RETIRO
+            productoId: '01938f00-0000-7000-8000-0000000d0001'
+            establecimientoId: '01938f00-0000-7000-8000-0000000a0000'
+            loteId: '01938f00-0000-7000-8000-0000000e0001'
+            cantidadBase: '-24'
+            saldoBase: '16'
+            costoUnitario: '3.25'
+            fechaNegocio: '2026-12-30'
+    AjusteDatos:
+      value:
+        establecimientoId: '01938f00-0000-7000-8000-0000000a0000'
+        inicial: false
+        motivoCodigo: CONTEO
+        lineas:
+          - productoId: '01938f00-0000-7000-8000-0000000d0001'
+            loteId: '01938f00-0000-7000-8000-0000000e0001'
+            cantidadContada: '18'
+    DocumentoAjuste:
+      value:
+        id: '01938f00-0000-7000-8000-0000000f0001'
+        tipo: AJUSTE
+        establecimientoId: '01938f00-0000-7000-8000-0000000a0000'
+        establecimientoDestinoId: null
+        motivoCodigo: CONTEO
+        motivo: null
+        esConteoInicial: false
+        guia: null
+        creadoEn: '2026-12-30T15:04:05Z'
+        movimientos:
+          - id: '01938f00-0000-7000-8000-0000000f0101'
+            tipo: AJUSTE
+            productoId: '01938f00-0000-7000-8000-0000000d0001'
+            establecimientoId: '01938f00-0000-7000-8000-0000000a0000'
+            loteId: '01938f00-0000-7000-8000-0000000e0001'
+            cantidadBase: '2'
+            saldoBase: '18'
+            costoUnitario: '3.25'
+            fechaNegocio: '2026-12-30'
+    TransferenciaDatos:
+      value:
+        origenId: '01938f00-0000-7000-8000-0000000a0000'
+        destinoId: '01938f00-0000-7000-8000-0000000a0001'
+        lineas:
+          - productoId: '01938f00-0000-7000-8000-0000000d0001'
+            productoUnidadId: '01938f00-0000-7000-8000-0000000d0102'
+            cantidad: '1'
+        guia:
+          requerida: true
+          datosTraslado:
+            fechaInicio: '2026-12-31'
+            modalidad: '01'
+            transportista:
+              ruc: '20100047218'
+              razonSocial: Transportes de Ejemplo S.A.C.
+            pesoBrutoTotal: '48.5'
+            unidadPeso: KGM
+    DocumentoTransferencia:
+      value:
+        id: '01938f00-0000-7000-8000-0000000f0001'
+        tipo: TRANSFERENCIA
+        establecimientoId: '01938f00-0000-7000-8000-0000000a0000'
+        establecimientoDestinoId: '01938f00-0000-7000-8000-0000000a0001'
+        motivoCodigo: null
+        motivo: null
+        esConteoInicial: false
+        guia:
+          estado: PENDIENTE
+          serie: null
+          numero: null
+        creadoEn: '2026-12-30T15:04:05Z'
+        movimientos:
+          - id: '01938f00-0000-7000-8000-0000000f0101'
+            tipo: TRANSFERENCIA_SALIDA
+            productoId: '01938f00-0000-7000-8000-0000000d0001'
+            establecimientoId: '01938f00-0000-7000-8000-0000000a0000'
+            loteId: '01938f00-0000-7000-8000-0000000e0001'
+            cantidadBase: '-12'
+            saldoBase: '6'
+            costoUnitario: '3.25'
+            fechaNegocio: '2026-12-30'
+          - id: '01938f00-0000-7000-8000-0000000f0102'
+            tipo: TRANSFERENCIA_INGRESO
+            productoId: '01938f00-0000-7000-8000-0000000d0001'
+            establecimientoId: '01938f00-0000-7000-8000-0000000a0001'
+            loteId: '01938f00-0000-7000-8000-0000000e0001'
+            cantidadBase: '12'
+            saldoBase: '12'
+            costoUnitario: '3.25'
+            fechaNegocio: '2026-12-30'
+    LoteDatos:
+      value:
+        codigo: L-2026-01
+        fechaVencimiento: '2027-06-30'
+    Lote:
+      value:
+        id: '01938f00-0000-7000-8000-0000000e0001'
+        productoId: '01938f00-0000-7000-8000-0000000d0001'
+        establecimientoId: '01938f00-0000-7000-8000-0000000a0000'
+        codigo: L-2026-01
+        fechaIngreso: '2026-12-01'
+        fechaVencimiento: '2027-06-30'
+        fisico: '16'
+        reservado: '0'
+        orden: 1
+        activo: true
+        version: 4
+    OrdenLotesDatos:
+      value:
+        productoId: '01938f00-0000-7000-8000-0000000d0001'
+        establecimientoId: '01938f00-0000-7000-8000-0000000a0000'
+        loteIds: ['01938f00-0000-7000-8000-0000000e0001', '01938f00-0000-7000-8000-0000000e0002']
+    ConteoInicial:
+      value:
+        estado: INICIALIZANDO
+        pendientes: ['01938f00-0000-7000-8000-0000000a0001']
+  schemas:
+    Decimal:
+      type: string
+      pattern: '^(0|[1-9][0-9]{0,11})(\.[0-9]{1,6})?$'
+      description: 'Decimal ≥ 0, hasta 6 decimales (ADR-013)'
+    DecimalPositivo:
+      type: string
+      pattern: '^(0|[1-9][0-9]{0,11})(\.[0-9]{1,6})?$'
+      not:
+        pattern: '^0(\.0+)?$'
+      description: 'Decimal > 0, hasta 6 decimales (ADR-013)'
+    MovimientoDatos:
+      type: object
+      additionalProperties: false
+      required: [tipo, establecimientoId, motivoCodigo, lineas]
+      properties:
+        tipo:
+          type: string
+          enum: [RETIRO, INGRESO_LIBRE]
+        establecimientoId:
+          type: string
+          format: uuid
+        motivoCodigo:
+          type: string
+          pattern: '^[A-Z][A-Z_]{1,39}$'
+          description: Código del catálogo de motivos
+        motivo:
+          type: [string, 'null']
+          maxLength: 300
+          description: Texto libre
+        lineas:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items:
+            '$ref': '#/components/schemas/LineaMovimiento'
+    LineaMovimiento:
+      type: object
+      additionalProperties: false
+      required: [productoId, productoUnidadId, cantidad]
+      properties:
+        productoId:
+          type: string
+          format: uuid
+        productoUnidadId:
+          type: string
+          format: uuid
+        cantidad:
+          '$ref': '#/components/schemas/DecimalPositivo'
+          description: En la unidad indicada
+        loteId:
+          type: [string, 'null']
+          format: uuid
+          description: 'Lote existente. En un retiro sin lote, se eligen por orden y vencimiento, sin los vencidos (R275)'
+        loteNuevo:
+          anyOf:
+            - '$ref': '#/components/schemas/LoteDatos'
+            - type: 'null'
+          description: Solo en INGRESO_LIBRE; se excluye con loteId
+        costoUnitario:
+          anyOf:
+            - '$ref': '#/components/schemas/Decimal'
+            - type: 'null'
+          description: 'Solo en INGRESO_LIBRE: soles por la unidad indicada, sin impuestos'
+    AjusteDatos:
+      type: object
+      additionalProperties: false
+      required: [establecimientoId, motivoCodigo, lineas]
+      properties:
+        establecimientoId:
+          type: string
+          format: uuid
+        inicial:
+          type: boolean
+          default: false
+        motivoCodigo:
+          type: string
+          pattern: '^[A-Z][A-Z_]{1,39}$'
+          description: Código del catálogo de motivos
+        motivo:
+          type: [string, 'null']
+          maxLength: 300
+          description: Texto libre
+        lineas:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items:
+            '$ref': '#/components/schemas/LineaConteo'
+    LineaConteo:
+      type: object
+      additionalProperties: false
+      required: [productoId, cantidadContada]
+      properties:
+        productoId:
+          type: string
+          format: uuid
+        productoUnidadId:
+          type: [string, 'null']
+          format: uuid
+          description: null u omitido = unidad base
+        loteId:
+          type: [string, 'null']
+          format: uuid
+        cantidadContada:
+          '$ref': '#/components/schemas/Decimal'
+    TransferenciaDatos:
+      type: object
+      additionalProperties: false
+      required: [origenId, destinoId, lineas, guia]
+      properties:
+        origenId:
+          type: string
+          format: uuid
+        destinoId:
+          type: string
+          format: uuid
+          description: Distinto del origen
+        motivo:
+          type: [string, 'null']
+          maxLength: 300
+          description: Texto libre
+        lineas:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items:
+            '$ref': '#/components/schemas/LineaTransferencia'
+        guia:
+          '$ref': '#/components/schemas/GuiaDatos'
+    LineaTransferencia:
+      type: object
+      additionalProperties: false
+      required: [productoId, productoUnidadId, cantidad]
+      properties:
+        productoId:
+          type: string
+          format: uuid
+        productoUnidadId:
+          type: string
+          format: uuid
+        cantidad:
+          '$ref': '#/components/schemas/DecimalPositivo'
+        loteId:
+          type: [string, 'null']
+          format: uuid
+          description: 'Sin lote, se eligen por orden y vencimiento, sin los vencidos (R275)'
+    GuiaDatos:
+      type: object
+      additionalProperties: false
+      required: [requerida]
+      properties:
+        requerida:
+          type: boolean
+        datosTraslado:
+          '$ref': '#/components/schemas/DatosTraslado'
+          description: Obligatorio si requerida = true
+    DatosTraslado:
+      type: object
+      additionalProperties: false
+      required: [fechaInicio, modalidad, pesoBrutoTotal, unidadPeso]
+      properties:
+        fechaInicio:
+          type: string
+          format: date
+          description: Fecha de inicio del traslado
+        modalidad:
+          type: string
+          enum: ['01', '02']
+          description: 'Catálogo SUNAT 18: 01 transporte público (exige transportista), 02 privado (exige vehiculo y conductor)'
+        transportista:
+          type: object
+          additionalProperties: false
+          required: [ruc, razonSocial]
+          properties:
+            ruc:
+              type: string
+              pattern: '^(10|15|17|20)[0-9]{9}$'
+            razonSocial:
+              type: string
+              minLength: 1
+        vehiculo:
+          type: object
+          additionalProperties: false
+          required: [placa]
+          properties:
+            placa:
+              type: string
+              pattern: '^[0-9A-Z]{6,8}$'
+              description: Sin guion
+        conductor:
+          type: object
+          additionalProperties: false
+          required: [tipoDocumento, numeroDocumento, nombres, apellidos, licencia]
+          properties:
+            tipoDocumento:
+              type: string
+              pattern: '^[0-9A-Z]$'
+              description: Catálogo SUNAT 06
+            numeroDocumento:
+              type: string
+              minLength: 1
+            nombres:
+              type: string
+              minLength: 1
+            apellidos:
+              type: string
+              minLength: 1
+            licencia:
+              type: string
+              minLength: 1
+        pesoBrutoTotal:
+          '$ref': '#/components/schemas/DecimalPositivo'
+        unidadPeso:
+          type: string
+          enum: [KGM, TNE]
+          description: Catálogo SUNAT 03
+      description: Igual que contratos/eventos/_tipos/traslado.v1.schema.json
+    LoteDatos:
+      type: object
+      additionalProperties: false
+      required: [codigo]
+      properties:
+        codigo:
+          type: string
+          minLength: 1
+          maxLength: 60
+        fechaVencimiento:
+          type: [string, 'null']
+          format: date
+    OrdenLotesDatos:
+      type: object
+      additionalProperties: false
+      required: [productoId, establecimientoId, loteIds]
+      properties:
+        productoId:
+          type: string
+          format: uuid
+        establecimientoId:
+          type: string
+          format: uuid
+        loteIds:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items:
+            type: string
+            format: uuid
+          uniqueItems: true
+    Lote:
+      type: object
+      required: [id, productoId, establecimientoId, codigo, fechaIngreso, fisico, reservado, orden, activo, version]
+      properties:
+        id:
+          type: string
+          format: uuid
+        productoId:
+          type: string
+          format: uuid
+        establecimientoId:
+          type: string
+          format: uuid
+        codigo:
+          type: string
+        fechaIngreso:
+          type: string
+          format: date
+        fechaVencimiento:
+          type: [string, 'null']
+          format: date
+        fisico:
+          '$ref': '#/components/schemas/Decimal'
+        reservado:
+          '$ref': '#/components/schemas/Decimal'
+        orden:
+          type: integer
+        activo:
+          type: boolean
+        version:
+          type: integer
+          minimum: 1
+    DocumentoMovimiento:
+      type: object
+      required: [id, tipo, establecimientoId, esConteoInicial, creadoEn, movimientos]
+      properties:
+        id:
+          type: string
+          format: uuid
+        tipo:
+          type: string
+          enum: [RETIRO, INGRESO_LIBRE, AJUSTE, TRANSFERENCIA]
+        establecimientoId:
+          type: string
+          format: uuid
+        establecimientoDestinoId:
+          type: [string, 'null']
+          format: uuid
+          description: Solo en TRANSFERENCIA
+        motivoCodigo:
+          type: [string, 'null']
+        motivo:
+          type: [string, 'null']
+        esConteoInicial:
+          type: boolean
+        guia:
+          anyOf:
+            - type: object
+              required: [estado]
+              properties:
+                estado:
+                  type: string
+                  enum: [PENDIENTE, ACEPTADA, RECHAZADA]
+                serie:
+                  type: [string, 'null']
+                numero:
+                  type: [string, 'null']
+            - type: 'null'
+          description: null = sin guía
+        creadoEn:
+          type: string
+          format: date-time
+        movimientos:
+          type: array
+          items:
+            '$ref': '#/components/schemas/Movimiento'
+    Movimiento:
+      type: object
+      required: [id, tipo, productoId, establecimientoId, cantidadBase, saldoBase, fechaNegocio]
+      properties:
+        id:
+          type: string
+          format: uuid
+        tipo:
+          type: string
+          enum: [RETIRO, INGRESO_LIBRE, AJUSTE, TRANSFERENCIA_SALIDA, TRANSFERENCIA_INGRESO]
+        productoId:
+          type: string
+          format: uuid
+        establecimientoId:
+          type: string
+          format: uuid
+        loteId:
+          type: [string, 'null']
+          format: uuid
+        cantidadBase:
+          type: string
+          pattern: '^-?(0|[1-9][0-9]{0,11})(\.[0-9]{1,6})?$'
+          description: 'Con signo: positivo entra, negativo sale'
+        saldoBase:
+          '$ref': '#/components/schemas/Decimal'
+        costoUnitario:
+          anyOf:
+            - '$ref': '#/components/schemas/Decimal'
+            - type: 'null'
+          description: Soles por unidad base
+        fechaNegocio:
+          type: string
+          format: date
+    ConteoInicial:
+      type: object
+      required: [estado, pendientes]
+      properties:
+        estado:
+          type: string
+          enum: [ACTIVO, INICIALIZANDO]
+        pendientes:
+          type: array
+          items:
+            type: string
+            format: uuid
+          description: Establecimientos activos sin cerrar
+    Problema:
+      type: object
+      description: Problem Details (RFC 9457)
+      properties:
+        type:
+          type: string
+          format: uri-reference
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+          format: uri-reference
+        errors:
+          type: object
+          description: Errores por campo (422)
+          additionalProperties:
+            type: array
+            items:
+              type: string
+    ProblemaValidacion:
+      allOf:
+        - '$ref': '#/components/schemas/Problema'
+        - type: object
+          required: [errors]

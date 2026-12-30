@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "StockInsuficiente v1",
+  "description": "Alguna línea no alcanza: no se reservó ninguna (H-INV-01). Subject NATS: sv.inventario.stock_insuficiente.v1. Productor: inventario. Consumidores: ventas. Sobre subject = ventaId; aggregateversion = 1 (07-inventario design §5).",
+  "allOf": [
+    {
+      "$ref": "../_comun/sobre.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "source": {
+      "const": "/sisventas/inventario"
+    },
+    "type": {
+      "const": "pe.sisventas.inventario.StockInsuficiente.v1"
+    },
+    "data": {
+      "type": "object",
+      "required": [
+        "ventaId",
+        "lineas"
+      ],
+      "properties": {
+        "ventaId": {
+          "$ref": "../_tipos/inventario.v1.schema.json#/$defs/uuid"
+        },
+        "lineas": {
+          "type": "array",
+          "minItems": 1,
+          "description": "Solo las líneas que no alcanzan.",
+          "items": {
+            "$ref": "../_tipos/inventario.v1.schema.json#/$defs/LineaFaltante"
+          }
+        }
+      }
+    }
+  }
+}

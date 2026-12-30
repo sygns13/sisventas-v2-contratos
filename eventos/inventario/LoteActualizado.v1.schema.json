@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "LoteActualizado v1",
+  "description": "Alta o cambio de un lote (H-INV-07). Estado completo. Subject NATS: sv.inventario.lote_actualizado.v1. Productor: inventario. Consumidores: reportes. Sobre subject = id del lote; aggregateversion = version (07-inventario design §5).",
+  "allOf": [
+    {
+      "$ref": "../_comun/sobre.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "source": {
+      "const": "/sisventas/inventario"
+    },
+    "type": {
+      "const": "pe.sisventas.inventario.LoteActualizado.v1"
+    },
+    "data": {
+      "$ref": "../_tipos/inventario.v1.schema.json#/$defs/Lote"
+    }
+  }
+}

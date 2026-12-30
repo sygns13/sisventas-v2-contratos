@@ -1,0 +1,520 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Tipos comunes de los eventos de Inventario v1",
+  "description": "Agregados de Inventario (07-inventario design §2 y §5) que comparten los eventos de eventos/inventario/. Estado completo, no deltas. Cantidades en unidad base (INV-R1).",
+  "$defs": {
+    "uuid": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "fecha": {
+      "type": "string",
+      "format": "date",
+      "description": "Fecha de negocio (America/Lima, ADR-012)."
+    },
+    "instante": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "textoOpcional": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "decimal": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,11})(\\.[0-9]{1,6})?$",
+      "description": "Decimal ≥ 0 como string, hasta 6 decimales (ADR-013)."
+    },
+    "decimalPositivo": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,11})(\\.[0-9]{1,6})?$",
+      "not": {
+        "pattern": "^0(\\.0+)?$"
+      },
+      "description": "Decimal > 0 como string, hasta 6 decimales (ADR-013)."
+    },
+    "decimalConSigno": {
+      "type": "string",
+      "pattern": "^-?(0|[1-9][0-9]{0,11})(\\.[0-9]{1,6})?$",
+      "not": {
+        "pattern": "^-?0(\\.0+)?$"
+      },
+      "description": "Decimal ≠ 0 como string: positivo entra, negativo sale."
+    },
+    "EstadoStock": {
+      "enum": [
+        "OK",
+        "BAJO",
+        "AGOTADO"
+      ],
+      "description": "AGOTADO: disponible 0. BAJO: disponible ≤ mínimo. OK: el resto (H-INV-08)."
+    },
+    "EstadoInventario": {
+      "enum": [
+        "ACTIVO",
+        "APAGADO",
+        "INICIALIZANDO"
+      ],
+      "description": "Ventas reserva solo con ACTIVO (H-INV-09, ADR-014)."
+    },
+    "Existencia": {
+      "type": "object",
+      "description": "Existencias de un producto en un establecimiento.",
+      "required": [
+        "productoId",
+        "establecimientoId",
+        "fisico",
+        "reservado",
+        "disponible",
+        "estado",
+        "version"
+      ],
+      "properties": {
+        "productoId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "establecimientoId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "fisico": {
+          "$ref": "#/$defs/decimal"
+        },
+        "reservado": {
+          "$ref": "#/$defs/decimal"
+        },
+        "disponible": {
+          "$ref": "#/$defs/decimal",
+          "description": "fisico − reservado."
+        },
+        "minimo": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/decimal"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Stock mínimo del producto en Catálogo."
+        },
+        "estado": {
+          "$ref": "#/$defs/EstadoStock"
+        },
+        "costoPromedio": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/decimal"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Soles por unidad base (ADR-013); null = sin costo conocido."
+        },
+        "version": {
+          "$ref": "#/$defs/version",
+          "description": "Ordena los cambios de (productoId, establecimientoId)."
+        }
+      }
+    },
+    "Lote": {
+      "type": "object",
+      "description": "Estado completo del lote.",
+      "required": [
+        "id",
+        "productoId",
+        "establecimientoId",
+        "codigo",
+        "fechaIngreso",
+        "fisico",
+        "reservado",
+        "orden",
+        "activo",
+        "version"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "productoId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "establecimientoId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "codigo": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Único por producto y establecimiento, sin distinguir mayúsculas."
+        },
+        "fechaIngreso": {
+          "$ref": "#/$defs/fecha"
+        },
+        "fechaVencimiento": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/fecha"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "fisico": {
+          "$ref": "#/$defs/decimal"
+        },
+        "reservado": {
+          "$ref": "#/$defs/decimal"
+        },
+        "orden": {
+          "type": "integer",
+          "description": "Orden manual de salida; a igual orden, sale antes el que vence antes (R275)."
+        },
+        "activo": {
+          "type": "boolean"
+        },
+        "version": {
+          "$ref": "#/$defs/version"
+        }
+      }
+    },
+    "LineaReserva": {
+      "type": "object",
+      "required": [
+        "lineaId",
+        "productoId",
+        "establecimientoId",
+        "cantidadBase",
+        "lotes"
+      ],
+      "properties": {
+        "lineaId": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Línea de la venta."
+        },
+        "productoId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "establecimientoId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "cantidadBase": {
+          "$ref": "#/$defs/decimalPositivo"
+        },
+        "lotes": {
+          "type": "array",
+          "description": "Reparto entre lotes; vacío si el producto no controla lotes.",
+          "items": {
+            "type": "object",
+            "required": [
+              "loteId",
+              "cantidadBase"
+            ],
+            "properties": {
+              "loteId": {
+                "$ref": "#/$defs/uuid"
+              },
+              "cantidadBase": {
+                "$ref": "#/$defs/decimalPositivo"
+              }
+            }
+          }
+        }
+      }
+    },
+    "LineaDescontada": {
+      "type": "object",
+      "description": "Una por línea y lote.",
+      "required": [
+        "lineaId",
+        "productoId",
+        "establecimientoId",
+        "cantidadBase"
+      ],
+      "properties": {
+        "lineaId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "productoId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "establecimientoId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "loteId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cantidadBase": {
+          "$ref": "#/$defs/decimalPositivo"
+        },
+        "costoUnitario": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/decimal"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Soles por unidad base (ADR-013); null = sin costo conocido."
+        }
+      }
+    },
+    "LineaFaltante": {
+      "type": "object",
+      "description": "Lo pedido y lo que había, en unidad base.",
+      "required": [
+        "productoId",
+        "establecimientoId",
+        "solicitado",
+        "disponible"
+      ],
+      "properties": {
+        "lineaId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "productoId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "establecimientoId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "loteId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "solicitado": {
+          "$ref": "#/$defs/decimalPositivo"
+        },
+        "disponible": {
+          "$ref": "#/$defs/decimal"
+        }
+      }
+    },
+    "Movimiento": {
+      "type": "object",
+      "description": "Línea del kardex (INV-R3).",
+      "required": [
+        "id",
+        "tipo",
+        "productoId",
+        "establecimientoId",
+        "cantidadBase",
+        "saldoBase",
+        "fechaNegocio",
+        "registradoEn"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "tipo": {
+          "enum": [
+            "SALIDA_VENTA",
+            "INGRESO_COMPRA",
+            "RETIRO",
+            "INGRESO_LIBRE",
+            "AJUSTE",
+            "TRANSFERENCIA_SALIDA",
+            "TRANSFERENCIA_INGRESO",
+            "REVERSION_VENTA",
+            "REVERSION_COMPRA",
+            "INICIAL",
+            "FALTANTE_VENTA"
+          ]
+        },
+        "productoId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "establecimientoId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "loteId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cantidadBase": {
+          "$ref": "#/$defs/decimalConSigno"
+        },
+        "saldoBase": {
+          "$ref": "#/$defs/decimal",
+          "description": "Existencia física del producto en el establecimiento después del movimiento."
+        },
+        "costoUnitario": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/decimal"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Soles por unidad base (ADR-013); null = sin costo conocido."
+        },
+        "costoPromedioResultante": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/decimal"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Soles por unidad base (ADR-013); null = sin costo conocido."
+        },
+        "origen": {
+          "anyOf": [
+            {
+              "type": "object",
+              "required": [
+                "productoUnidadId",
+                "cantidad",
+                "factor"
+              ],
+              "properties": {
+                "productoUnidadId": {
+                  "$ref": "#/$defs/uuid"
+                },
+                "cantidad": {
+                  "$ref": "#/$defs/decimalPositivo"
+                },
+                "factor": {
+                  "$ref": "#/$defs/decimalPositivo"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Unidad y cantidad con que se registró; null = en unidad base."
+        },
+        "fechaNegocio": {
+          "$ref": "#/$defs/fecha"
+        },
+        "registradoEn": {
+          "$ref": "#/$defs/instante"
+        }
+      }
+    },
+    "DocumentoMovimiento": {
+      "type": "object",
+      "description": "Documento con todos sus movimientos.",
+      "required": [
+        "id",
+        "tipo",
+        "establecimientoId",
+        "esConteoInicial",
+        "creadoEn",
+        "movimientos"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "tipo": {
+          "enum": [
+            "RETIRO",
+            "INGRESO_LIBRE",
+            "AJUSTE",
+            "TRANSFERENCIA",
+            "VENTA",
+            "COMPRA",
+            "REVERSION",
+            "INICIAL"
+          ]
+        },
+        "establecimientoId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "establecimientoDestinoId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/uuid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Solo en TRANSFERENCIA."
+        },
+        "motivoCodigo": {
+          "$ref": "#/$defs/textoOpcional"
+        },
+        "motivo": {
+          "$ref": "#/$defs/textoOpcional"
+        },
+        "referencia": {
+          "anyOf": [
+            {
+              "type": "object",
+              "required": [
+                "tipo",
+                "id"
+              ],
+              "properties": {
+                "tipo": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Venta o compra que lo originó."
+        },
+        "esConteoInicial": {
+          "type": "boolean"
+        },
+        "creadoPor": {
+          "$ref": "#/$defs/textoOpcional",
+          "description": "sub del usuario; null si lo originó un evento."
+        },
+        "creadoEn": {
+          "$ref": "#/$defs/instante"
+        },
+        "movimientos": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/Movimiento"
+          }
+        }
+      }
+    }
+  }
+}

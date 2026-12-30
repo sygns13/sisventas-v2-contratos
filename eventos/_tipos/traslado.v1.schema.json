@@ -1,0 +1,174 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Tipos comunes de traslado de bienes v1",
+  "description": "Datos que pide la guía de remisión electrónica (GRE, 11-facturacion-sunat H-FAC-06). Los comparten TransferenciaRegistrada (07-inventario) y GuiaVentaSolicitada (09-ventas H-VEN-10).",
+  "$defs": {
+    "DatosTraslado": {
+      "type": "object",
+      "description": "Los ingresa el usuario al pedir la guía. El motivo (catálogo SUNAT 20) y los puntos de partida y llegada van en cada evento.",
+      "required": [
+        "fechaInicio",
+        "modalidad",
+        "pesoBrutoTotal",
+        "unidadPeso"
+      ],
+      "properties": {
+        "fechaInicio": {
+          "type": "string",
+          "format": "date",
+          "description": "Fecha de inicio del traslado (America/Lima, ADR-012)."
+        },
+        "modalidad": {
+          "enum": [
+            "01",
+            "02"
+          ],
+          "description": "Catálogo SUNAT 18: 01 transporte público (exige transportista), 02 transporte privado (exige vehiculo y conductor)."
+        },
+        "transportista": {
+          "type": "object",
+          "required": [
+            "ruc",
+            "razonSocial"
+          ],
+          "properties": {
+            "ruc": {
+              "type": "string",
+              "pattern": "^(10|15|17|20)[0-9]{9}$"
+            },
+            "razonSocial": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "vehiculo": {
+          "type": "object",
+          "required": [
+            "placa"
+          ],
+          "properties": {
+            "placa": {
+              "type": "string",
+              "pattern": "^[0-9A-Z]{6,8}$",
+              "description": "Sin guion."
+            }
+          }
+        },
+        "conductor": {
+          "type": "object",
+          "required": [
+            "tipoDocumento",
+            "numeroDocumento",
+            "nombres",
+            "apellidos",
+            "licencia"
+          ],
+          "properties": {
+            "tipoDocumento": {
+              "type": "string",
+              "pattern": "^[0-9A-Z]$",
+              "description": "Catálogo SUNAT 06."
+            },
+            "numeroDocumento": {
+              "type": "string",
+              "minLength": 1
+            },
+            "nombres": {
+              "type": "string",
+              "minLength": 1
+            },
+            "apellidos": {
+              "type": "string",
+              "minLength": 1
+            },
+            "licencia": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "pesoBrutoTotal": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,11})(\\.[0-9]{1,6})?$",
+          "not": {
+            "pattern": "^0(\\.0+)?$"
+          },
+          "description": "Decimal > 0 como string; lo ingresa el usuario (el catálogo no tiene pesos)."
+        },
+        "unidadPeso": {
+          "enum": [
+            "KGM",
+            "TNE"
+          ],
+          "description": "Catálogo SUNAT 03."
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "modalidad": {
+                "const": "01"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "transportista"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "modalidad": {
+                "const": "02"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "vehiculo",
+              "conductor"
+            ]
+          }
+        }
+      ]
+    },
+    "PuntoTraslado": {
+      "type": "object",
+      "description": "Establecimiento de partida o de llegada, con los datos de 03-organizacion al registrar el evento.",
+      "required": [
+        "establecimientoId",
+        "codigoSunat",
+        "nombre",
+        "direccion",
+        "ubigeo"
+      ],
+      "properties": {
+        "establecimientoId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "codigoSunat": {
+          "type": "string",
+          "pattern": "^[0-9]{4}$",
+          "description": "Código de establecimiento anexo."
+        },
+        "nombre": {
+          "type": "string",
+          "minLength": 1
+        },
+        "direccion": {
+          "type": "string",
+          "minLength": 1
+        },
+        "ubigeo": {
+          "type": "string",
+          "pattern": "^[0-9]{6}$"
+        }
+      }
+    }
+  }
+}
