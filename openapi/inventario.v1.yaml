@@ -8,7 +8,8 @@ info:
 
     - El tenant sale siempre del token (ADR-005); ninguna ruta ni cuerpo lleva `empresaId`.
     - `x-permiso`: permiso requerido (requirements §5.1). Sin él → 403.
-    - Con el módulo Inventario apagado, todo comando responde 409 (H-INV-09, ADR-014).
+    - Con el módulo Inventario apagado, todo comando responde 409 (H-INV-09, ADR-014). En `INICIALIZANDO` se admiten.
+    - `Lote.version` sube también cuando cambia su stock: un `If-Match` leído antes de un movimiento da 412.
     - Las altas exigen `Idempotency-Key`: repetirla con el mismo cuerpo devuelve la respuesta original
       (`Idempotent-Replayed: true`); con otro cuerpo, 422; mientras la petición original sigue en curso, 409.
     - Un documento es atómico: si una línea falla, no se registra ninguna. Los 422 detallan `errors[campo]`, con un
@@ -41,9 +42,14 @@ paths:
         Convierte cada línea a unidad base y registra el kardex (H-INV-04). Reglas (422 en el campo):
         - el establecimiento debe existir y estar activo (R176); el producto y la unidad, existir;
         - una salida no supera el disponible del producto ni, si se indica, el del lote;
-        - si el producto controla lotes, un ingreso indica `loteId` o `loteNuevo`.
+        - si el producto controla lotes, un ingreso indica `loteId` o `loteNuevo`;
+        - un lote vencido solo sale con el motivo `VENCIMIENTO`, que en un producto con lotes exige `loteId` (INV-R4).
 
-        Publica `MovimientoInventarioRegistrado`, `StockActualizado` y, si corresponde, `StockBajoMinimo` y `LoteActualizado`.
+        Un retiro repartido entre varios lotes genera un movimiento por lote (máximo 1500 por documento). Un ingreso reactiva un lote inactivo. El ingreso
+        sin costo entra al costo promedio vigente; ninguno cambia el costo de reposición, que sale de la última compra.
+
+        Publica `MovimientoInventarioRegistrado`, `StockActualizado`, `LoteActualizado` por cada lote que cambió y, si el
+        disponible bajó hasta el mínimo, `StockBajoMinimo`.
       x-permiso: inventario:movimientos
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -87,7 +93,8 @@ paths:
         - si el producto controla lotes, se cuenta por lote;
         - `inicial: true` solo mientras el inventario está `INICIALIZANDO` (H-INV-09).
 
-        Una línea sin diferencia no genera movimiento. Publica los mismos eventos que `POST /movimientos`.
+        Una línea sin diferencia no genera movimiento. Si no hay ninguna diferencia, el documento se guarda igual, con
+        `movimientos: []` y sin eventos. Publica los mismos eventos que `POST /movimientos`.
       x-permiso: inventario:movimientos
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -526,12 +533,14 @@ components:
           format: uuid
         motivoCodigo:
           type: string
-          pattern: '^[A-Z][A-Z_]{1,39}$'
-          description: Código del catálogo de motivos
+          enum: [MERMA, VENCIMIENTO, CONSUMO_INTERNO, DONACION, PERDIDA, STOCK_INICIAL, DEVOLUCION, BONIFICACION, OTRO]
+          description: |
+            - RETIRO: `MERMA`, `VENCIMIENTO`, `CONSUMO_INTERNO`, `DONACION`, `PERDIDA`, `OTRO`.
+            - INGRESO_LIBRE: `STOCK_INICIAL`, `DEVOLUCION`, `BONIFICACION`, `OTRO`.
         motivo:
           type: [string, 'null']
           maxLength: 300
-          description: Texto libre
+          description: Texto libre; obligatorio con `OTRO`
         lineas:
           type: array
           minItems: 1
@@ -560,7 +569,7 @@ components:
           anyOf:
             - '$ref': '#/components/schemas/LoteDatos'
             - type: 'null'
-          description: Solo en INGRESO_LIBRE; se excluye con loteId
+          description: 'Solo en INGRESO_LIBRE; se excluye con loteId. Su orden empata con el del último lote activo: entre ellos sale antes el que vence antes'
         costoUnitario:
           anyOf:
             - '$ref': '#/components/schemas/Decimal'
@@ -579,12 +588,11 @@ components:
           default: false
         motivoCodigo:
           type: string
-          pattern: '^[A-Z][A-Z_]{1,39}$'
-          description: Código del catálogo de motivos
+          enum: [CONTEO, CORRECCION, OTRO]
         motivo:
           type: [string, 'null']
           maxLength: 300
-          description: Texto libre
+          description: Texto libre; obligatorio con `OTRO`
         lineas:
           type: array
           minItems: 1
