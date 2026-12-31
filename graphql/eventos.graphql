@@ -1,0 +1,22 @@
+# Suscripciones del frontend (13-graphql-lectura §3, H-GQL-04; ADR-008). Subgrafo sin servicio: lo sirve el router desde
+# core NATS (EDFS). Cada una la agrega el servicio dueño de su entidad (R544); el aviso trae solo sus claves (eventos.md §1.1).
+# "_tenant_" lo reemplaza el módulo svtenant de graphql-router por el tenant del token: cada subject lleva exactamente uno.
+extend schema @link(url: "https://specs.apollo.dev/federation/v2.5", import: ["@key", "@external"])
+
+directive @edfs__natsSubscribe(subjects: [String!]!, providerId: String! = "default", streamConfiguration: edfs__NatsStreamConfiguration) on FIELD_DEFINITION
+
+input edfs__NatsStreamConfiguration {
+  consumerInactiveThreshold: Int! = 30
+  consumerName: String!
+  streamName: String!
+}
+
+type Subscription {
+  "Cambió el stock del establecimiento (07-inventario). Solo avisa: la pantalla vuelve a consultar (R551)."
+  stockActualizado(establecimientoId: ID!): StockEstablecimiento!
+    @edfs__natsSubscribe(subjects: ["ui._tenant_.inventario.stock.{{ args.establecimientoId }}"])
+}
+
+type StockEstablecimiento @key(fields: "establecimientoId", resolvable: false) {
+  establecimientoId: ID! @external
+}

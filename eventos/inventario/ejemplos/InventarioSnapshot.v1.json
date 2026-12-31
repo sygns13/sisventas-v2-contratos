@@ -15,6 +15,7 @@
     "pagina": 1,
     "ultima": true,
     "estado": "ACTIVO",
+    "estadoVersion": 2,
     "existencias": [
       {
         "productoId": "01938f00-0000-7000-8000-0000000d0001",

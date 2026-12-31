@@ -21,4 +21,4 @@ subgraphs:
   - name: inventario
     routing_url: http://inventario:8080/graphql
     schema:
-      file: ./inventario.graphql
+      file: ../inventario.graphql

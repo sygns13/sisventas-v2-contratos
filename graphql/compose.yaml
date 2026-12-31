@@ -18,3 +18,11 @@ subgraphs:
     routing_url: http://precios:8080/graphql
     schema:
       file: ./precios.graphql
+  - name: inventario
+    routing_url: http://inventario:8080/graphql
+    schema:
+      file: ./inventario.graphql
+  # Sin servicio: suscripciones que sirve el router desde NATS (EDFS).
+  - name: eventos
+    schema:
+      file: ./eventos.graphql
