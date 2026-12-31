@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Tipos comunes de los eventos de Ventas v1",
+  "description": "Lo que comparten los eventos de eventos/ventas/ (09-ventas design §6). Por ahora, lo que usa Inventario (07-inventario T4); 09 T2 agrega el resto.",
+  "$defs": {
+    "uuid": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "decimalPositivo": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,11})(\\.[0-9]{1,6})?$",
+      "not": {
+        "pattern": "^0(\\.0+)?$"
+      },
+      "description": "Decimal > 0 como string, hasta 6 decimales (ADR-013)."
+    },
+    "LineaVenta": {
+      "type": "object",
+      "description": "Línea de la venta con su cantidad ya convertida a unidad base.",
+      "required": [
+        "lineaId",
+        "productoId",
+        "unidadId",
+        "cantidad",
+        "factor",
+        "cantidadBase"
+      ],
+      "properties": {
+        "lineaId": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Única en la venta; la misma en VentaPorConfirmar y VentaConfirmada."
+        },
+        "productoId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "unidadId": {
+          "$ref": "#/$defs/uuid",
+          "description": "ProductoUnidad.id de Catálogo."
+        },
+        "cantidad": {
+          "$ref": "#/$defs/decimalPositivo",
+          "description": "En la unidad de venta."
+        },
+        "factor": {
+          "$ref": "#/$defs/decimalPositivo",
+          "description": "Unidades base que contiene la unidad."
+        },
+        "cantidadBase": {
+          "$ref": "#/$defs/decimalPositivo",
+          "description": "cantidad × factor, HALF_UP a 6 decimales: lo que Inventario reserva y descuenta (INV-R1)."
+        }
+      }
+    },
+    "Comprobante": {
+      "type": "object",
+      "description": "Comprobante emitido por la venta (ADR-009).",
+      "required": [
+        "tipo",
+        "serie",
+        "numero"
+      ],
+      "properties": {
+        "tipo": {
+          "enum": [
+            "01",
+            "03",
+            "NV"
+          ],
+          "description": "01 factura, 03 boleta, NV nota de venta."
+        },
+        "serie": {
+          "type": "string",
+          "minLength": 1
+        },
+        "numero": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "VentaConfirmada v1",
+  "description": "Venta con número asignado (09-ventas H-VEN-03). Consumidores: inventario (la reserva pasa a salida); caja, reportes y el router, con los campos que agrega 09 T2 (eventos.md §3.1). Subject NATS: sv.ventas.venta_confirmada.v1. Productor: ventas. Sobre subject = ventaId; aggregateversion = version de la venta.",
+  "allOf": [
+    {
+      "$ref": "../_comun/sobre.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "source": {
+      "const": "/sisventas/ventas"
+    },
+    "type": {
+      "const": "pe.sisventas.ventas.VentaConfirmada.v1"
+    },
+    "data": {
+      "type": "object",
+      "required": [
+        "ventaId",
+        "establecimientoId",
+        "lineas",
+        "comprobante"
+      ],
+      "properties": {
+        "ventaId": {
+          "$ref": "../_tipos/ventas.v1.schema.json#/$defs/uuid"
+        },
+        "establecimientoId": {
+          "$ref": "../_tipos/ventas.v1.schema.json#/$defs/uuid"
+        },
+        "reservaId": {
+          "anyOf": [
+            {
+              "$ref": "../_tipos/ventas.v1.schema.json#/$defs/uuid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "La de StockReservado; null o ausente = se confirmó sin reservar (Inventario no estaba ACTIVO)."
+        },
+        "lineas": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "../_tipos/ventas.v1.schema.json#/$defs/LineaVenta"
+          }
+        },
+        "comprobante": {
+          "$ref": "../_tipos/ventas.v1.schema.json#/$defs/Comprobante"
+        }
+      }
+    }
+  }
+}
