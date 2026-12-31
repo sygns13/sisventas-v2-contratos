@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "ReversionIngresoRechazada v1",
-  "description": "No se pudo revertir el ingreso de una compra: el disponible no alcanza. No se aplicó nada (H-INV-03). Subject NATS: sv.inventario.reversion_ingreso_rechazada.v1. Productor: inventario. Consumidores: compras. Sobre subject = compraId; aggregateversion = la del evento IngresoMercaderiaRevertido (07-inventario design §5).",
+  "description": "No se pudo revertir el ingreso de una compra: el disponible no alcanza o la recepción no figura en el kardex. No se aplicó nada (H-INV-03). Subject NATS: sv.inventario.reversion_ingreso_rechazada.v1. Productor: inventario. Consumidores: compras. Sobre subject = compraId; aggregateversion = la del evento IngresoMercaderiaRevertido (07-inventario design §5).",
   "allOf": [
     {
       "$ref": "../_comun/sobre.v1.schema.json"
@@ -30,6 +30,13 @@
           "items": {
             "$ref": "../_tipos/inventario.v1.schema.json#/$defs/LineaFaltante"
           }
+        },
+        "motivo": {
+          "enum": [
+            "STOCK_INSUFICIENTE",
+            "INGRESO_NO_REGISTRADO"
+          ],
+          "description": "STOCK_INSUFICIENTE: parte de lo recibido ya salió o está reservado. INGRESO_NO_REGISTRADO: Inventario no ingresó esa recepción (estaba apagado, el evento falló o la compra es migrada); las líneas son las del evento, con disponible 0."
         }
       }
     }

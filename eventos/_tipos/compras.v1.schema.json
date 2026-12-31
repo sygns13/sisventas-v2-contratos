@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Tipos comunes de los eventos de Compras v1",
+  "description": "Lo que comparten los eventos de eventos/compras/ (08-compras design §4). Por ahora, lo que usa Inventario (07-inventario T5); 08 agrega el resto.",
+  "$defs": {
+    "uuid": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "decimal": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,11})(\\.[0-9]{1,6})?$",
+      "description": "Decimal ≥ 0 como string, hasta 6 decimales (ADR-013)."
+    },
+    "decimalPositivo": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,11})(\\.[0-9]{1,6})?$",
+      "not": {
+        "pattern": "^0(\\.0+)?$"
+      },
+      "description": "Decimal > 0 como string, hasta 6 decimales (ADR-013)."
+    },
+    "LineaIngreso": {
+      "type": "object",
+      "description": "Línea recibida, con su cantidad ya convertida a unidad base.",
+      "required": [
+        "lineaId",
+        "productoId",
+        "unidadId",
+        "cantidad",
+        "factor",
+        "cantidadBase",
+        "costoUnitario",
+        "costoUnitarioSinIgv"
+      ],
+      "properties": {
+        "lineaId": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Única en la compra."
+        },
+        "productoId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "unidadId": {
+          "$ref": "#/$defs/uuid",
+          "description": "ProductoUnidad.id de Catálogo."
+        },
+        "cantidad": {
+          "$ref": "#/$defs/decimalPositivo",
+          "description": "En la unidad de compra."
+        },
+        "factor": {
+          "$ref": "#/$defs/decimalPositivo",
+          "description": "Unidades base que contiene la unidad."
+        },
+        "cantidadBase": {
+          "$ref": "#/$defs/decimalPositivo",
+          "description": "cantidad × factor, HALF_UP a 6 decimales: lo que Inventario suma (INV-R1)."
+        },
+        "costoUnitario": {
+          "$ref": "#/$defs/decimal",
+          "description": "Por unidad de compra, como se registró (con o sin IGV)."
+        },
+        "costoUnitarioSinIgv": {
+          "$ref": "#/$defs/decimal",
+          "description": "Por unidad de compra, sin IGV: valoriza el kardex y es el costo de reposición de la unidad."
+        },
+        "lote": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Lote"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Obligatorio si el producto trabaja con lotes; si no, se ignora."
+        }
+      }
+    },
+    "Lote": {
+      "type": "object",
+      "description": "Lote recibido. Si el código ya existe en el producto y establecimiento (sin distinguir mayúsculas), la cantidad se suma a ese lote.",
+      "required": [
+        "codigo"
+      ],
+      "properties": {
+        "codigo": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "vencimiento": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Siempre opcional. Un lote que ya tenía vencimiento conserva el suyo."
+        }
+      }
+    }
+  }
+}

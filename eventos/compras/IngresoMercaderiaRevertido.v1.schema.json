@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "IngresoMercaderiaRevertido v1",
+  "description": "Se pide revertir la recepción de una compra (08-compras H-CMP-04). Consumidores: inventario (retira lo que ingresó según su kardex; responde MovimientoInventarioRegistrado o ReversionIngresoRechazada) y reportes. Subject NATS: sv.compras.ingreso_mercaderia_revertido.v1. Productor: compras. Sobre subject = compraId; aggregateversion = versión de la compra.",
+  "allOf": [
+    {
+      "$ref": "../_comun/sobre.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "source": {
+      "const": "/sisventas/compras"
+    },
+    "type": {
+      "const": "pe.sisventas.compras.IngresoMercaderiaRevertido.v1"
+    },
+    "data": {
+      "type": "object",
+      "required": [
+        "compraId",
+        "recepcionId",
+        "establecimientoId",
+        "lineas"
+      ],
+      "properties": {
+        "compraId": {
+          "$ref": "../_tipos/compras.v1.schema.json#/$defs/uuid"
+        },
+        "recepcionId": {
+          "$ref": "../_tipos/compras.v1.schema.json#/$defs/uuid",
+          "description": "La de IngresoMercaderiaRegistrado que se revierte."
+        },
+        "establecimientoId": {
+          "$ref": "../_tipos/compras.v1.schema.json#/$defs/uuid"
+        },
+        "lineas": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "../_tipos/compras.v1.schema.json#/$defs/LineaIngreso"
+          }
+        }
+      }
+    }
+  }
+}
