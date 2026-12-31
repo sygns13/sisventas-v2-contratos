@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "GuiaRemisionEmitida v1",
+  "description": "La guía de remisión ya tiene número y está firmada (11-facturacion-sunat H-FAC-06). Subject NATS: sv.facturacion.guia_remision_emitida.v1. Productor: facturacion. Consumidores: inventario y ventas (según origenTipo) y reportes. Sobre subject = guiaId; aggregateversion = versión de la guía, que sube con cada cambio.",
+  "allOf": [
+    {
+      "$ref": "../_comun/sobre.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "source": {
+      "const": "/sisventas/facturacion"
+    },
+    "type": {
+      "const": "pe.sisventas.facturacion.GuiaRemisionEmitida.v1"
+    },
+    "data": {
+      "$ref": "../_tipos/facturacion.v1.schema.json#/$defs/GuiaRemision"
+    }
+  }
+}

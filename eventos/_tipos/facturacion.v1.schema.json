@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Tipos comunes de los eventos de Facturación v1",
+  "description": "Lo que comparten los eventos de eventos/facturacion/ (11-facturacion-sunat design §4.3). Por ahora, lo que usa Inventario (07-inventario T6); 11 agrega el resto.",
+  "$defs": {
+    "uuid": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "Cdr": {
+      "type": "object",
+      "description": "Respuesta de SUNAT.",
+      "required": [
+        "codigo",
+        "descripcion"
+      ],
+      "properties": {
+        "codigo": {
+          "type": "string",
+          "minLength": 1
+        },
+        "descripcion": {
+          "type": "string"
+        },
+        "observaciones": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "GuiaRemision": {
+      "type": "object",
+      "description": "Guía de remisión electrónica del remitente, con su estado actual.",
+      "required": [
+        "guiaId",
+        "origenTipo",
+        "origenId",
+        "serie",
+        "numero",
+        "estado"
+      ],
+      "properties": {
+        "guiaId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "origenTipo": {
+          "enum": [
+            "TRANSFERENCIA",
+            "VENTA"
+          ],
+          "description": "TRANSFERENCIA: la pidió TransferenciaRegistrada (07-inventario). VENTA: GuiaVentaSolicitada (09-ventas)."
+        },
+        "origenId": {
+          "$ref": "#/$defs/uuid",
+          "description": "transferenciaId o guiaVentaId, según origenTipo."
+        },
+        "serie": {
+          "type": "string",
+          "pattern": "^T[0-9A-Z]{3}$"
+        },
+        "numero": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 99999999
+        },
+        "estado": {
+          "enum": [
+            "FIRMADO",
+            "ENVIADO",
+            "ACEPTADO",
+            "OBSERVADO",
+            "RECHAZADO"
+          ],
+          "description": "OBSERVADO = aceptada con observaciones. Una guía RECHAZADO se corrige y se reenvía con el mismo número, así que puede volver a ENVIADO y ACEPTADO. El traslado solo empieza con la guía aceptada."
+        },
+        "cdr": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Cdr"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "null o ausente = SUNAT aún no responde."
+        }
+      }
+    }
+  }
+}

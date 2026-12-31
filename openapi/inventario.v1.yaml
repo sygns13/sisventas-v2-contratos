@@ -134,9 +134,14 @@ paths:
       summary: Transferir entre establecimientos
       description: |
         Salida del origen e ingreso en el destino en una sola operación; conserva lote y vencimiento (H-INV-06). El origen y el
-        destino pueden estar inactivos (R175). Un lote vencido no se elige automáticamente (INV-R4).
+        destino pueden estar inactivos (R175). Un lote vencido no se transfiere, ni indicando su `loteId` (INV-R4).
 
-        Con `guia.requerida`, Facturación emite la guía de remisión después: la respuesta la trae en `PENDIENTE`. Publica
+        En el destino, el stock entra al lote del mismo código o a uno nuevo; si el del destino vence otro día → 422. Entra
+        al costo promedio del origen.
+
+        Con `guia.requerida`, Facturación emite la guía de remisión después: la respuesta la trae en `PENDIENTE`. Si la
+        empresa tiene apagada la facturación electrónica → 422 en `guia.requerida`. El traslado empieza hoy o después
+        (fecha de Lima). Publica
         `TransferenciaRegistrada`, `MovimientoInventarioRegistrado` y `StockActualizado`.
       x-permiso: inventario:movimientos
       parameters:
@@ -478,7 +483,7 @@ components:
             tipo: TRANSFERENCIA_INGRESO
             productoId: '01938f00-0000-7000-8000-0000000d0001'
             establecimientoId: '01938f00-0000-7000-8000-0000000a0001'
-            loteId: '01938f00-0000-7000-8000-0000000e0001'
+            loteId: '01938f00-0000-7000-8000-0000000e0002'
             cantidadBase: '12'
             saldoBase: '12'
             costoUnitario: '3.25'
@@ -666,7 +671,7 @@ components:
           type: boolean
         datosTraslado:
           '$ref': '#/components/schemas/DatosTraslado'
-          description: Obligatorio si requerida = true
+          description: Obligatorio si requerida = true; si no, no se admite
     DatosTraslado:
       type: object
       additionalProperties: false
@@ -691,6 +696,7 @@ components:
             razonSocial:
               type: string
               minLength: 1
+              maxLength: 250
         vehiculo:
           type: object
           additionalProperties: false
@@ -712,15 +718,19 @@ components:
             numeroDocumento:
               type: string
               minLength: 1
+              maxLength: 15
             nombres:
               type: string
               minLength: 1
+              maxLength: 250
             apellidos:
               type: string
               minLength: 1
+              maxLength: 250
             licencia:
               type: string
               minLength: 1
+              maxLength: 20
         pesoBrutoTotal:
           '$ref': '#/components/schemas/DecimalPositivo'
         unidadPeso:
@@ -822,10 +832,12 @@ components:
                 estado:
                   type: string
                   enum: [PENDIENTE, ACEPTADA, RECHAZADA]
+                  description: PENDIENTE hasta que SUNAT responda; una rechazada se puede corregir y volver a enviar
                 serie:
                   type: [string, 'null']
                 numero:
                   type: [string, 'null']
+                  description: Sin ceros a la izquierda
             - type: 'null'
           description: null = sin guía
         creadoEn:
