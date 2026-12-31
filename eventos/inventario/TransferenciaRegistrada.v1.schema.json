@@ -80,7 +80,7 @@
                     "type": "null"
                   }
                 ],
-                "description": "Lote de origen."
+                "description": "Lote de origen; null = el producto no trabaja con lotes, o la línea salió de varios (el detalle va en MovimientoInventarioRegistrado)."
               }
             }
           }

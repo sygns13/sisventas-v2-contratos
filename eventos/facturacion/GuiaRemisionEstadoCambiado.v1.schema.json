@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "GuiaRemisionEstadoCambiado v1",
+  "description": "La guía de remisión cambió de estado: enviada, aceptada, observada o rechazada (11-facturacion-sunat H-FAC-06). Subject NATS: sv.facturacion.guia_remision_estado_cambiado.v1. Productor: facturacion. Consumidores: inventario y ventas (según origenTipo) y reportes. Sobre subject = guiaId; aggregateversion = versión de la guía, que sube con cada cambio.",
+  "allOf": [
+    {
+      "$ref": "../_comun/sobre.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "source": {
+      "const": "/sisventas/facturacion"
+    },
+    "type": {
+      "const": "pe.sisventas.facturacion.GuiaRemisionEstadoCambiado.v1"
+    },
+    "data": {
+      "$ref": "../_tipos/facturacion.v1.schema.json#/$defs/GuiaRemision"
+    }
+  }
+}
