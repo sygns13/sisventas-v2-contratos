@@ -64,7 +64,7 @@
         },
         "costoUnitarioSinIgv": {
           "$ref": "#/$defs/decimal",
-          "description": "Por unidad de compra, sin IGV: valoriza el kardex y es el costo de reposición de la unidad."
+          "description": "Por unidad de compra, sin IGV: valoriza el kardex y es el costo de reposición de la unidad, salvo que sea 0 (bonificación)."
         },
         "lote": {
           "anyOf": [
