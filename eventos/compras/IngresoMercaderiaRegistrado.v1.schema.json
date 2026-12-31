@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "IngresoMercaderiaRegistrado v1",
+  "description": "Mercadería de una compra recibida (08-compras H-CMP-04). Consumidores: inventario (suma existencias, crea o activa lotes y actualiza costos) y reportes. Subject NATS: sv.compras.ingreso_mercaderia_registrado.v1. Productor: compras. Sobre subject = compraId; aggregateversion = versión de la compra.",
+  "allOf": [
+    {
+      "$ref": "../_comun/sobre.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "source": {
+      "const": "/sisventas/compras"
+    },
+    "type": {
+      "const": "pe.sisventas.compras.IngresoMercaderiaRegistrado.v1"
+    },
+    "data": {
+      "type": "object",
+      "required": [
+        "compraId",
+        "recepcionId",
+        "establecimientoId",
+        "lineas"
+      ],
+      "properties": {
+        "compraId": {
+          "$ref": "../_tipos/compras.v1.schema.json#/$defs/uuid"
+        },
+        "recepcionId": {
+          "$ref": "../_tipos/compras.v1.schema.json#/$defs/uuid",
+          "description": "Una por recepción: una compra revertida y recibida otra vez lleva otra. Inventario ingresa cada recepción una sola vez."
+        },
+        "establecimientoId": {
+          "$ref": "../_tipos/compras.v1.schema.json#/$defs/uuid"
+        },
+        "lineas": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "../_tipos/compras.v1.schema.json#/$defs/LineaIngreso"
+          }
+        }
+      }
+    }
+  }
+}

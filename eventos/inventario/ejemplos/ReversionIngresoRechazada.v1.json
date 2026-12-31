@@ -21,6 +21,7 @@
         "solicitado": "12",
         "disponible": "5"
       }
-    ]
+    ],
+    "motivo": "STOCK_INSUFICIENTE"
   }
 }
