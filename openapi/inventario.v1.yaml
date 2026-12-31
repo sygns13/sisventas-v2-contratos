@@ -91,7 +91,8 @@ paths:
         Registra la diferencia entre lo contado y el físico (H-INV-05). No acepta cantidades negativas. Reglas (422 en el campo):
         - lo contado no puede ser menor que lo reservado por ventas en curso;
         - si el producto controla lotes, se cuenta por lote;
-        - `inicial: true` solo mientras el inventario está `INICIALIZANDO` (H-INV-09).
+        - `inicial: true` solo mientras el inventario está `INICIALIZANDO` (H-INV-09): marca lo contado, también sin
+          diferencia. Se puede recontar aunque el establecimiento ya esté cerrado.
 
         Una línea sin diferencia no genera movimiento. Si no hay ninguna diferencia, el documento se guarda igual, con
         `movimientos: []` y sin eventos. Publica los mismos eventos que `POST /movimientos`.
@@ -293,7 +294,22 @@ paths:
       description: |
         Al cerrar el último establecimiento activo, el inventario pasa a `ACTIVO` y publica
         `EstadoInventarioActualizado`: Ventas vuelve a reservar stock. 409 si no está `INICIALIZANDO`.
+
+        Antes de cerrar revisa el establecimiento y, si es el último, todos (R616). Con productos por revisar responde
+        409 con `avisos` y no cierra nada: se recuentan (`POST /ajustes` con `inicial: true`) o se envía
+        `aceptarAvisos: true`. Un ingreso `STOCK_INICIAL` donde no había stock vale como conteo.
+
+        Si el establecimiento que faltaba se desactiva, repetir el cierre de otro ya cerrado activa el inventario.
       x-permiso: inventario:movimientos
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CierreConteoDatos'
+            examples:
+              ejemplo:
+                $ref: '#/components/examples/CierreConteoDatos'
       responses:
         '200':
           description: Conteo cerrado (idempotente mientras falten otros)
@@ -304,6 +320,8 @@ paths:
               examples:
                 ejemplo:
                   $ref: '#/components/examples/ConteoInicial'
+        '400':
+          $ref: '#/components/responses/Problema'
         '401':
           $ref: '#/components/responses/Problema'
         '403':
@@ -311,7 +329,16 @@ paths:
         '404':
           $ref: '#/components/responses/Problema'
         '409':
-          $ref: '#/components/responses/Problema'
+          description: El módulo está apagado, no hay un conteo inicial en curso o hay productos por revisar (`avisos`)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemaAvisosConteo'
+              examples:
+                avisos:
+                  $ref: '#/components/examples/ProblemaAvisosConteo'
+        '422':
+          $ref: '#/components/responses/ProblemaValidacion'
 components:
   securitySchemes:
     bearer:
@@ -514,6 +541,20 @@ components:
       value:
         estado: INICIALIZANDO
         pendientes: ['01938f00-0000-7000-8000-0000000a0001']
+    CierreConteoDatos:
+      value:
+        aceptarAvisos: true
+    ProblemaAvisosConteo:
+      value:
+        type: about:blank
+        title: Conteo por revisar
+        status: 409
+        detail: 'Hay productos por contar: cuéntelos o acepte los avisos (aceptarAvisos) para cerrar igual.'
+        avisos:
+          - establecimientoId: '01938f00-0000-7000-8000-0000000a0000'
+            productoId: '01938f00-0000-7000-8000-0000000d0001'
+            motivo: MOVIDO_TRAS_CONTEO
+        totalAvisos: 1
   schemas:
     Decimal:
       type: string
@@ -893,6 +934,45 @@ components:
             type: string
             format: uuid
           description: Establecimientos activos sin cerrar
+    CierreConteoDatos:
+      type: object
+      additionalProperties: false
+      properties:
+        aceptarAvisos:
+          type: boolean
+          default: false
+          description: Cierra aunque haya productos por revisar
+    AvisoConteo:
+      type: object
+      required: [establecimientoId, productoId, motivo]
+      properties:
+        establecimientoId:
+          type: string
+          format: uuid
+        productoId:
+          type: string
+          format: uuid
+        motivo:
+          type: string
+          enum: [SIN_CONTAR, MOVIDO_TRAS_CONTEO]
+          description: |
+            - SIN_CONTAR: tiene stock (en alguno de sus lotes) que nadie contó desde que se encendió el módulo.
+            - MOVIDO_TRAS_CONTEO: una venta, una compra o su anulación lo movió después de contarlo; ese movimiento no se
+              aplicó al stock.
+    ProblemaAvisosConteo:
+      allOf:
+        - '$ref': '#/components/schemas/Problema'
+        - type: object
+          properties:
+            avisos:
+              type: array
+              maxItems: 500
+              items:
+                '$ref': '#/components/schemas/AvisoConteo'
+            totalAvisos:
+              type: integer
+              minimum: 1
+              description: Todos los que hay; `avisos` trae los primeros 500
     Problema:
       type: object
       description: Problem Details (RFC 9457)
