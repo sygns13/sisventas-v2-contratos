@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "InventarioSnapshot v1",
-  "description": "Página de la instantánea del tenant, con el kardex histórico, para reconstruir réplicas (SolicitarSnapshots o migración; ADR-015 §7, 12-reportes design §4). Nunca dispara efectos de negocio. Subject NATS: sv.inventario.inventario_snapshot.v1. Productor: inventario. Consumidores: reportes. Sobre subject = snapshotId; aggregateversion = pagina (07-inventario design §5).",
+  "description": "Página de la instantánea del tenant, con el kardex histórico, para reconstruir réplicas (SolicitarSnapshots o migración; ADR-015 §7, 12-reportes design §4). Nunca dispara efectos de negocio. Subject NATS: sv.inventario.inventario_snapshot.v1. Productor: inventario. Consumidores: reportes; ventas y compras, por el estado. Sobre subject = snapshotId; aggregateversion = pagina (07-inventario design §5).",
   "allOf": [
     {
       "$ref": "../_comun/sobre.v1.schema.json"
@@ -38,6 +38,10 @@
         },
         "estado": {
           "$ref": "../_tipos/inventario.v1.schema.json#/$defs/EstadoInventario"
+        },
+        "estadoVersion": {
+          "$ref": "../_tipos/inventario.v1.schema.json#/$defs/version",
+          "description": "La version de EstadoInventarioActualizado: no aplicar un estado anterior al que ya se tiene. Inventario la envía siempre."
         },
         "existencias": {
           "type": "array",

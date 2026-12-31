@@ -1,12 +1,12 @@
-# Subgrafo de lectura de Inventario (07-inventario design §4.3; ADR-008, Cosmo). PENDIENTE: lo implementa 07 T8.
-# Tenant siempre del token; todo requiere inventario:leer (requirements §5.1). Cantidades en unidad base (INV-R1).
-# La suscripción stockActualizado y su entidad StockEstablecimiento (eventos.md §1.1, R551) las agrega T8, con el SDL de eventos.
+# Subgrafo de lectura de Inventario (07-inventario design §4.3; ADR-008, Cosmo). Lo sirve `inventario` en POST /graphql.
+# Tenant siempre del token; todo requiere inventario:leer, y los costos, además, inventario:costos (requirements §5.1).
+# Cantidades en unidad base (INV-R1). La suscripción stockActualizado está en eventos.graphql: la sirve el router.
 extend schema @link(url: "https://specs.apollo.dev/federation/v2.5", import: ["@key"])
 
 type Query {
   """
-  Existencias de un establecimiento, por nombre de producto. buscar: palabras del código o del nombre, sin tildes.
-  pagina empieza en 0; tamano, hasta 100.
+  Productos de un establecimiento, por nombre, también los que nunca tuvieron stock (en 0); los inactivos, solo con stock.
+  buscar: palabras del código o del nombre, sin tildes. pagina empieza en 0; tamano, hasta 100. Vacío con el módulo apagado.
   """
   inventario(
     establecimientoId: ID!
@@ -17,11 +17,25 @@ type Query {
     pagina: Int = 0
     tamano: Int = 50
   ): ExistenciasPagina!
-  "Filtros con conteo de la pantalla de Inventario."
+  "Filtros con conteo de la pantalla de Inventario; en 0 con el módulo apagado."
   conteosPorEstado(establecimientoId: ID!): ConteosEstado!
-  "situacion sin valor = todas."
-  lotes(establecimientoId: ID, productoId: ID, situacion: SituacionLote): [Lote!]!
-  "Kardex, del más reciente al más antiguo. desde y hasta: fechas de negocio, inclusive. tamano, hasta 100."
+  """
+  Los que vencen antes, primero. situacion sin valor = todas; activo: null = también los inactivos; conStock: solo con
+  existencia física. tamano, hasta 100. Vacío con el módulo apagado.
+  """
+  lotes(
+    establecimientoId: ID
+    productoId: ID
+    situacion: SituacionLote
+    activo: Boolean = true
+    conStock: Boolean = false
+    pagina: Int = 0
+    tamano: Int = 50
+  ): LotePagina!
+  """
+  Kardex, del más reciente al más antiguo; también con el módulo apagado. desde y hasta: fechas de negocio, inclusive; sin
+  ellas, los últimos 30 días; a lo más un año. tamano, hasta 100.
+  """
   movimientos(
     establecimientoId: ID
     productoId: ID
@@ -31,10 +45,23 @@ type Query {
     pagina: Int = 0
     tamano: Int = 50
   ): MovimientoPagina!
-  "Documentos del día (America/Lima)."
-  movimientosHoy(establecimientoId: ID!): [DocumentoMovimiento!]!
-  transferencias(desde: Date, hasta: Date, estadoGuia: EstadoGuia): [Transferencia!]!
+  """
+  Documentos del día (America/Lima), del más reciente al más antiguo; también las transferencias que llegan al
+  establecimiento. tamano, hasta 100.
+  """
+  movimientosHoy(establecimientoId: ID!, pagina: Int = 0, tamano: Int = 20): DocumentoMovimientoPagina!
+  "De la más reciente a la más antigua. establecimientoId: como origen o destino. Fechas y tamano, como en movimientos."
+  transferencias(
+    establecimientoId: ID
+    desde: Date
+    hasta: Date
+    estadoGuia: EstadoGuia
+    pagina: Int = 0
+    tamano: Int = 50
+  ): TransferenciaPagina!
   estadoInventario: EstadoInventario!
+  "Avance del conteo inicial (H-INV-09); null si el inventario no está INICIALIZANDO."
+  conteoInicial: ConteoInicial
 }
 
 type Producto @key(fields: "id") {
@@ -62,7 +89,7 @@ type Existencias {
   "Stock mínimo del producto en Catálogo."
   minimo: Decimal
   estado: EstadoStock!
-  "Soles por unidad base."
+  "Soles por unidad base; null = sin costo conocido o sin el permiso inventario:costos."
   costoPromedio: Decimal
   "vigentes: solo los activos y no vencidos."
   lotes(vigentes: Boolean = true): [Lote!]!
@@ -88,8 +115,7 @@ type Lote {
   codigo: String!
   fechaIngreso: Date!
   fechaVencimiento: Date
-  "null = sin fecha de vencimiento."
-  situacion: SituacionLote
+  situacion: SituacionLote!
   fisicoBase: Decimal!
   reservadoBase: Decimal!
   "Orden manual de salida; a igual orden, sale antes el que vence antes (R275)."
@@ -99,17 +125,32 @@ type Lote {
   version: Int!
 }
 
+type LotePagina {
+  total: Int!
+  pagina: Int!
+  tamano: Int!
+  items: [Lote!]!
+}
+
+"El lote de un movimiento, sin su stock."
+type LoteMovimiento {
+  id: ID!
+  codigo: String!
+  fechaVencimiento: Date
+}
+
 type Movimiento {
   id: ID!
   documento: DocumentoMovimiento!
   tipo: TipoMovimiento!
   producto: Producto!
   establecimiento: Establecimiento!
-  lote: Lote
+  lote: LoteMovimiento
   "Con signo: positivo entra, negativo sale."
   cantidadBase: Decimal!
   "Existencia física después del movimiento."
   saldoBase: Decimal!
+  "Soles por unidad base; null = sin costo conocido o sin el permiso inventario:costos."
   costoUnitario: Decimal
   "Unidad y cantidad con que se registró; null = en unidad base."
   unidadOrigen: ProductoUnidad
@@ -139,6 +180,13 @@ type DocumentoMovimiento {
   movimientos: [Movimiento!]!
 }
 
+type DocumentoMovimientoPagina {
+  total: Int!
+  pagina: Int!
+  tamano: Int!
+  items: [DocumentoMovimiento!]!
+}
+
 type ReferenciaMovimiento {
   tipo: String!
   valor: String!
@@ -158,10 +206,49 @@ type Transferencia {
   movimientos: [Movimiento!]!
 }
 
+type TransferenciaPagina {
+  total: Int!
+  pagina: Int!
+  tamano: Int!
+  items: [Transferencia!]!
+}
+
+"Su cambio de estado no llega por suscripción: la pantalla vuelve a consultar (R639)."
 type GuiaTransferencia {
+  "Id en Facturación; null = aún no se emite."
+  guiaId: ID
   estado: EstadoGuia!
   serie: String
   numero: String
+}
+
+type ConteoInicial {
+  "Los activos, por código."
+  establecimientos: [ConteoEstablecimiento!]!
+}
+
+type ConteoEstablecimiento {
+  establecimiento: Establecimiento!
+  cerrado: Boolean!
+  cerradoEn: DateTime
+  "Productos contados por completo."
+  contados: Int!
+  "Productos con stock que nadie contó."
+  porContar: Int!
+  "Lo que se debe revisar antes de cerrar (R616, R642): a lo más 500; el total, en totalAvisos."
+  avisos: [AvisoConteo!]!
+  totalAvisos: Int!
+}
+
+type AvisoConteo {
+  producto: Producto!
+  motivo: MotivoAvisoConteo!
+}
+
+"Lo que resuelve la suscripción stockActualizado (eventos.graphql)."
+type StockEstablecimiento @key(fields: "establecimientoId") {
+  establecimientoId: ID!
+  establecimiento: Establecimiento!
 }
 
 enum EstadoStock {
@@ -173,6 +260,7 @@ enum EstadoStock {
 }
 
 enum SituacionLote {
+  "También sin fecha de vencimiento."
   VIGENTE
   "Vence en los próximos días (30 por defecto)."
   POR_VENCER
@@ -190,6 +278,13 @@ enum EstadoInventario {
   APAGADO
   "Falta cerrar el conteo inicial: Ventas aún no reserva."
   INICIALIZANDO
+}
+
+enum MotivoAvisoConteo {
+  "Tiene stock de antes de apagar el módulo y nadie lo contó."
+  SIN_CONTAR
+  "Una venta, una compra o su anulación lo movió después de contarlo."
+  MOVIDO_TRAS_CONTEO
 }
 
 enum TipoDocumentoMovimiento {
