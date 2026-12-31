@@ -142,6 +142,8 @@ type DocumentoMovimiento {
 type ReferenciaMovimiento {
   tipo: String!
   valor: String!
+  "Número visible, p. ej. F001-00000412."
+  numero: String
 }
 
 type Transferencia {

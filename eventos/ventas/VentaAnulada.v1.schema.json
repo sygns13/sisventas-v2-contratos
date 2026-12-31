@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "VentaAnulada v1",
+  "description": "Venta anulada (09-ventas H-VEN-04). Consumidores: inventario (reingresa lo que descontó, según su kardex), caja y reportes. Subject NATS: sv.ventas.venta_anulada.v1. Productor: ventas. Sobre subject = ventaId; aggregateversion = version de la venta.",
+  "allOf": [
+    {
+      "$ref": "../_comun/sobre.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "source": {
+      "const": "/sisventas/ventas"
+    },
+    "type": {
+      "const": "pe.sisventas.ventas.VentaAnulada.v1"
+    },
+    "data": {
+      "type": "object",
+      "required": [
+        "ventaId",
+        "via"
+      ],
+      "properties": {
+        "ventaId": {
+          "$ref": "../_tipos/ventas.v1.schema.json#/$defs/uuid"
+        },
+        "comprobanteId": {
+          "anyOf": [
+            {
+              "$ref": "../_tipos/ventas.v1.schema.json#/$defs/uuid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Comprobante anulado."
+        },
+        "via": {
+          "enum": [
+            "INTERNA",
+            "BAJA",
+            "NOTA_CREDITO"
+          ],
+          "description": "INTERNA: nota de venta."
+        },
+        "notaCreditoId": {
+          "anyOf": [
+            {
+              "$ref": "../_tipos/ventas.v1.schema.json#/$defs/uuid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Solo con NOTA_CREDITO."
+        }
+      }
+    }
+  }
+}

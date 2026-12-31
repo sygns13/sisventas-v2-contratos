@@ -1,0 +1,19 @@
+{
+  "specversion": "1.0",
+  "id": "01938f5e-7c1a-7b3e-9d2f-4a6b8c0d9003",
+  "source": "/sisventas/ventas",
+  "type": "pe.sisventas.ventas.VentaAnulada.v1",
+  "subject": "01938f00-0000-7000-8000-0000000b0001",
+  "time": "2026-12-30T16:10:00.000Z",
+  "datacontenttype": "application/json",
+  "tenantid": "01938f00-0000-7000-8000-00000000e001",
+  "correlationid": "01938f5e-5000-7000-8000-000000000701",
+  "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+  "aggregateversion": 4,
+  "data": {
+    "ventaId": "01938f00-0000-7000-8000-0000000b0001",
+    "comprobanteId": "01938f00-0000-7000-8000-0000000b0201",
+    "via": "NOTA_CREDITO",
+    "notaCreditoId": "01938f00-0000-7000-8000-0000000b0202"
+  }
+}

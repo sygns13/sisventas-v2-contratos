@@ -488,6 +488,10 @@
                 "id": {
                   "type": "string",
                   "minLength": 1
+                },
+                "numero": {
+                  "$ref": "#/$defs/textoOpcional",
+                  "description": "Número visible, p. ej. F001-00000412."
                 }
               }
             },
