@@ -147,6 +147,8 @@ type PagoProveedor {
   referencia: String
   tarjetaUltimos4: String
   banco: String
+  "Cuenta o fondo de la empresa del que salió el dinero (R727)."
+  cuentaOrigen: String
   "Para If-Match en PUT /compras/{id}/pagos/{pagoId}."
   version: Int!
 }

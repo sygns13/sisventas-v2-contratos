@@ -146,4 +146,6 @@ message Pago {
   // false = eliminado; no cuenta en lo pagado.
   bool vigente = 9;
   int32 version = 10;
+  // Cuenta o fondo de la empresa del que salió el dinero (R727).
+  optional string cuenta_origen = 11;
 }

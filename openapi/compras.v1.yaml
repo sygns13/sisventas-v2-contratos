@@ -1207,6 +1207,7 @@ components:
             referencia: null
             tarjetaUltimos4: null
             banco: null
+            cuentaOrigen: BCP corriente soles
             version: 1
         pagado: '50.00'
         saldo: '34.96'
@@ -1398,6 +1399,10 @@ components:
         banco:
           type: [string, 'null']
           maxLength: 100
+        cuentaOrigen:
+          type: [string, 'null']
+          maxLength: 100
+          description: Cuenta o fondo de la empresa del que sale el dinero, como texto libre (R727). Nunca una caja de ventas (R721)
     Compra:
       type: object
       required: [id, numero, establecimientoId, proveedorId, fecha, moneda, costosIncluyenIgv, observacion, estado, recepcion, motivoReversionRechazada, anulacionPendiente, estadoPago, comprobante, lineas, totales, pagos, pagado, saldo, version]
@@ -1532,7 +1537,7 @@ components:
           $ref: '#/components/schemas/Monto'
     Pago:
       type: object
-      required: [id, metodoPagoId, importe, fecha, referencia, tarjetaUltimos4, banco, version]
+      required: [id, metodoPagoId, importe, fecha, referencia, tarjetaUltimos4, banco, cuentaOrigen, version]
       properties:
         id:
           type: string
@@ -1550,6 +1555,8 @@ components:
         tarjetaUltimos4:
           type: [string, 'null']
         banco:
+          type: [string, 'null']
+        cuentaOrigen:
           type: [string, 'null']
         version:
           type: integer

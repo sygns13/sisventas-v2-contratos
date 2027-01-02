@@ -88,6 +88,7 @@
             "referencia": null,
             "tarjetaUltimos4": null,
             "banco": null,
+            "cuentaOrigen": "BCP corriente soles",
             "vigente": true,
             "version": 1
           }

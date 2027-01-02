@@ -376,6 +376,10 @@
         "banco": {
           "$ref": "#/$defs/textoOpcional"
         },
+        "cuentaOrigen": {
+          "$ref": "#/$defs/textoOpcional",
+          "description": "Cuenta o fondo de la empresa del que salió el dinero (R727)."
+        },
         "cajaSesionId": {
           "anyOf": [
             {
