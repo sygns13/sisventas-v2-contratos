@@ -51,6 +51,8 @@
           "baseGravada": "72.00",
           "baseNoGravada": "0.00",
           "igv": "12.96",
+          "isc": "0.00",
+          "icbper": "0.00",
           "total": "84.96"
         },
         "pagado": "50.00",
@@ -67,6 +69,8 @@
             "afectacionIgv": "10",
             "base": "72.00",
             "igv": "12.96",
+            "isc": "0.00",
+            "icbper": "0.00",
             "total": "84.96",
             "lote": {
               "codigo": "L-2027-01",

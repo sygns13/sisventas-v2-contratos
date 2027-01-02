@@ -218,6 +218,14 @@
         "igv": {
           "$ref": "#/$defs/monto"
         },
+        "isc": {
+          "$ref": "#/$defs/monto",
+          "description": "Ausente en los eventos anteriores a 08 T4 (R695)."
+        },
+        "icbper": {
+          "$ref": "#/$defs/monto",
+          "description": "Ausente en los eventos anteriores a 08 T4 (R695)."
+        },
         "total": {
           "$ref": "#/$defs/monto"
         }
@@ -236,7 +244,7 @@
         "tipo": {
           "type": "string",
           "minLength": 1,
-          "description": "Catálogo SUNAT 01, u otro documento del proveedor."
+          "description": "Catálogo SUNAT 01 (01 factura, 03 boleta), NV (nota de venta del proveedor) u OTRO."
         },
         "serie": {
           "$ref": "#/$defs/textoOpcional",
@@ -307,6 +315,14 @@
         },
         "igv": {
           "$ref": "#/$defs/monto"
+        },
+        "isc": {
+          "$ref": "#/$defs/monto",
+          "description": "Ausente en los eventos anteriores a 08 T4 (R695)."
+        },
+        "icbper": {
+          "$ref": "#/$defs/monto",
+          "description": "Ausente en los eventos anteriores a 08 T4 (R695)."
         },
         "total": {
           "$ref": "#/$defs/monto"

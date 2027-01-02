@@ -90,7 +90,7 @@ enum EstadoPago {
 
 // Comprobante emitido por el proveedor.
 message Comprobante {
-  // Catálogo SUNAT 01, u otro documento del proveedor.
+  // Catálogo SUNAT 01 (01, 03), NV u OTRO.
   string tipo = 1;
   // Ausente solo en compras migradas.
   optional string serie = 2;
@@ -105,6 +105,8 @@ message Totales {
   string base_no_gravada = 2;
   string igv = 3;
   string total = 4;
+  string isc = 5;
+  string icbper = 6;
 }
 
 message Linea {
@@ -125,6 +127,8 @@ message Linea {
   string total = 10;
   optional string lote_codigo = 11;
   optional string lote_vencimiento = 12;
+  string isc = 13;
+  string icbper = 14;
 }
 
 message Pago {
