@@ -1,0 +1,144 @@
+syntax = "proto3";
+
+// Compras: gRPC interno (08-compras design §3.3; ADR-003). Llamado con cuentas
+// de servicio (02 design §2); el tenant viaja en la petición solo para ellas
+// (IDN-R2). Decimales como string (ADR-013); fechas AAAA-MM-DD (ADR-012).
+package sv.compras.v1;
+
+// ComprasService expone las compras de un tenant y pide instantáneas.
+service ComprasService {
+  // ObtenerCompras devuelve las compras pedidas, en cualquier estado, con sus
+  // líneas y pagos; las que no existen en el tenant se omiten.
+  rpc ObtenerCompras(ObtenerComprasRequest) returns (ObtenerComprasResponse);
+  // SolicitarSnapshots encola las páginas de ComprasSnapshot de cada tenant (ADR-015 §7).
+  rpc SolicitarSnapshots(SolicitarSnapshotsRequest) returns (SolicitarSnapshotsResponse);
+}
+
+message ObtenerComprasRequest {
+  // UUIDv7 del tenant.
+  string tenant_id = 1;
+  // UUIDv7 de las compras; de 1 a 100 (fuera de rango → INVALID_ARGUMENT).
+  repeated string ids = 2;
+}
+
+message ObtenerComprasResponse {
+  // Sin orden garantizado.
+  repeated Compra compras = 1;
+}
+
+message SolicitarSnapshotsRequest {
+  // Tenants a publicar; vacío = todos (solo svc-migracion).
+  repeated string tenant_ids = 1;
+}
+
+message SolicitarSnapshotsResponse {
+  // Eventos ComprasSnapshot (páginas) encolados en el outbox.
+  int32 eventos_encolados = 1;
+}
+
+// Compra: mismo contenido que en ComprasSnapshot.v1.
+message Compra {
+  // UUIDv7.
+  string id = 1;
+  // Número interno, único por tenant.
+  string numero = 2;
+  string establecimiento_id = 3;
+  // Ausente = sin proveedor.
+  optional string proveedor_id = 4;
+  string fecha = 5;
+  // PEN.
+  string moneda = 6;
+  bool costos_incluyen_igv = 7;
+  EstadoCompra estado = 8;
+  EstadoRecepcion recepcion = 9;
+  EstadoPago estado_pago = 10;
+  // Ausente = no registrado.
+  Comprobante comprobante = 11;
+  Totales totales = 12;
+  // Suma de los pagos vigentes.
+  string pagado = 13;
+  // total − pagado.
+  string saldo = 14;
+  optional string observacion = 15;
+  repeated Linea lineas = 16;
+  repeated Pago pagos = 17;
+  // Concurrencia optimista (ETag).
+  int32 version = 18;
+}
+
+enum EstadoCompra {
+  ESTADO_COMPRA_UNSPECIFIED = 0;
+  ESTADO_COMPRA_BORRADOR = 1;
+  ESTADO_COMPRA_REGISTRADA = 2;
+  ESTADO_COMPRA_ANULADA = 3;
+}
+
+enum EstadoRecepcion {
+  ESTADO_RECEPCION_UNSPECIFIED = 0;
+  ESTADO_RECEPCION_NO_RECIBIDA = 1;
+  ESTADO_RECEPCION_RECIBIDA = 2;
+  // Espera la respuesta de Inventario.
+  ESTADO_RECEPCION_REVERSION_PENDIENTE = 3;
+}
+
+enum EstadoPago {
+  ESTADO_PAGO_UNSPECIFIED = 0;
+  ESTADO_PAGO_PENDIENTE = 1;
+  ESTADO_PAGO_PARCIAL = 2;
+  ESTADO_PAGO_PAGADA = 3;
+}
+
+// Comprobante emitido por el proveedor.
+message Comprobante {
+  // Catálogo SUNAT 01, u otro documento del proveedor.
+  string tipo = 1;
+  // Ausente solo en compras migradas.
+  optional string serie = 2;
+  string numero = 3;
+  // Ausente solo en compras migradas.
+  optional string fecha = 4;
+}
+
+// Totales calculados por MotorPrecios.CalcularImpuestos, en soles.
+message Totales {
+  string base_gravada = 1;
+  string base_no_gravada = 2;
+  string igv = 3;
+  string total = 4;
+}
+
+message Linea {
+  // UUIDv7; es el linea_id de los eventos de ingreso.
+  string id = 1;
+  string producto_id = 2;
+  string producto_unidad_id = 3;
+  // Unidades base que contiene la unidad.
+  string factor = 4;
+  // En la unidad de compra.
+  string cantidad = 5;
+  // Por unidad de compra, como se registró.
+  string costo_unitario = 6;
+  // Catálogo SUNAT 07.
+  string afectacion_igv = 7;
+  string base = 8;
+  string igv = 9;
+  string total = 10;
+  optional string lote_codigo = 11;
+  optional string lote_vencimiento = 12;
+}
+
+message Pago {
+  // UUIDv7.
+  string id = 1;
+  string metodo_pago_id = 2;
+  string importe = 3;
+  string fecha = 4;
+  optional string referencia = 5;
+  // Nunca el número completo (CMP-NF3).
+  optional string tarjeta_ultimos4 = 6;
+  optional string banco = 7;
+  optional string caja_sesion_id = 8;
+  // false = eliminado; no cuenta en lo pagado.
+  bool vigente = 9;
+  int32 version = 10;
+}

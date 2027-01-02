@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ComprasSnapshot v1",
+  "description": "Página de la instantánea del tenant, con las compras históricas, para reconstruir réplicas (SolicitarSnapshots o migración; ADR-015 §7, 12-reportes design §4). Nunca dispara efectos de negocio. Subject NATS: sv.compras.compras_snapshot.v1. Productor: compras. Consumidores: reportes. Sobre subject = snapshotId; aggregateversion = pagina.",
+  "allOf": [
+    {
+      "$ref": "../_comun/sobre.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "source": {
+      "const": "/sisventas/compras"
+    },
+    "type": {
+      "const": "pe.sisventas.compras.ComprasSnapshot.v1"
+    },
+    "data": {
+      "type": "object",
+      "required": [
+        "snapshotId",
+        "pagina",
+        "ultima",
+        "proveedores",
+        "compras"
+      ],
+      "properties": {
+        "snapshotId": {
+          "$ref": "../_tipos/compras.v1.schema.json#/$defs/uuid"
+        },
+        "pagina": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "ultima": {
+          "type": "boolean"
+        },
+        "proveedores": {
+          "type": "array",
+          "items": {
+            "$ref": "../_tipos/compras.v1.schema.json#/$defs/Proveedor"
+          }
+        },
+        "compras": {
+          "type": "array",
+          "description": "Por fecha, con líneas y pagos.",
+          "items": {
+            "allOf": [
+              {
+                "$ref": "../_tipos/compras.v1.schema.json#/$defs/Compra"
+              }
+            ],
+            "type": "object",
+            "required": [
+              "lineas",
+              "pagos"
+            ],
+            "properties": {
+              "pagos": {
+                "type": "array",
+                "items": {
+                  "$ref": "../_tipos/compras.v1.schema.json#/$defs/PagoProveedor"
+                }
+              }
+            }
+          }
+        },
+        "comprasHasta": {
+          "anyOf": [
+            {
+              "$ref": "../_tipos/compras.v1.schema.json#/$defs/fecha"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Cursor: fecha de la última compra de la página; null = sin compras."
+        }
+      }
+    }
+  }
+}

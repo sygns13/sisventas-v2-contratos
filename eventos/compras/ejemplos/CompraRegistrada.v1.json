@@ -1,0 +1,54 @@
+{
+  "specversion": "1.0",
+  "id": "01938f5e-7c1a-7b3e-9d2f-4a6b8c0db003",
+  "source": "/sisventas/compras",
+  "type": "pe.sisventas.compras.CompraRegistrada.v1",
+  "subject": "01938f00-0000-7000-8000-0000000c0009",
+  "time": "2027-01-01T15:04:05.123Z",
+  "datacontenttype": "application/json",
+  "tenantid": "01938f00-0000-7000-8000-00000000e001",
+  "correlationid": "01938f5e-5000-7000-8000-000000000802",
+  "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+  "aggregateversion": 2,
+  "data": {
+    "id": "01938f00-0000-7000-8000-0000000c0009",
+    "numero": "C-000001",
+    "establecimientoId": "01938f00-0000-7000-8000-0000000a0000",
+    "proveedorId": "01938f00-0000-7000-8000-0000000c0201",
+    "fecha": "2027-01-01",
+    "moneda": "PEN",
+    "costosIncluyenIgv": true,
+    "estado": "REGISTRADA",
+    "recepcion": "NO_RECIBIDA",
+    "estadoPago": "PENDIENTE",
+    "comprobante": null,
+    "totales": {
+      "baseGravada": "72.00",
+      "baseNoGravada": "0.00",
+      "igv": "12.96",
+      "total": "84.96"
+    },
+    "pagado": "0.00",
+    "saldo": "84.96",
+    "observacion": null,
+    "lineas": [
+      {
+        "id": "01938f00-0000-7000-8000-0000000c0401",
+        "productoId": "01938f00-0000-7000-8000-0000000d0001",
+        "productoUnidadId": "01938f00-0000-7000-8000-0000000d0102",
+        "factor": "12",
+        "cantidad": "2",
+        "costoUnitario": "42.48",
+        "afectacionIgv": "10",
+        "base": "72.00",
+        "igv": "12.96",
+        "total": "84.96",
+        "lote": {
+          "codigo": "L-2027-01",
+          "vencimiento": "2027-06-30"
+        }
+      }
+    ],
+    "version": 2
+  }
+}

@@ -1,0 +1,178 @@
+# Subgrafo de lectura de Compras (08-compras design §3.2; ADR-008, Cosmo). PENDIENTE: lo implementa 08 T7.
+# Tenant siempre del token; todo requiere compras:leer (requirements §5.1). Montos en soles (PEN).
+# Un usuario solo ve las compras de sus establecimientos asignados (H-CMP-08).
+extend schema @link(url: "https://specs.apollo.dev/federation/v2.5", import: ["@key"])
+
+type Query {
+  "Por razón social. buscar: palabras de la razón social, el nombre comercial o el documento. activo: null = todos. tamano, hasta 100."
+  proveedores(buscar: String, activo: Boolean = true, pagina: Int = 0, tamano: Int = 20): ProveedorPagina!
+  "Por tipo (catálogo SUNAT 06) y número, activo o no (L1)."
+  proveedorPorDocumento(tipoDocumento: ID!, numero: String!): Proveedor
+  "De la más reciente a la más antigua. desde y hasta: fecha de la compra, inclusive. tamano, hasta 100."
+  compras(
+    desde: Date
+    hasta: Date
+    proveedorId: ID
+    establecimientoId: ID
+    estado: EstadoCompra
+    recepcion: EstadoRecepcion
+    estadoPago: EstadoPagoCompra
+    pagina: Int = 0
+    tamano: Int = 20
+  ): CompraPagina!
+  compra(id: ID!): Compra
+  "Compras REGISTRADA con saldo, agrupadas por proveedor."
+  cuentasPorPagar(proveedorId: ID): [SaldoProveedor!]!
+}
+
+type Establecimiento @key(fields: "id", resolvable: false) {
+  id: ID!
+}
+
+type Producto @key(fields: "id", resolvable: false) {
+  id: ID!
+}
+
+type ProductoUnidad @key(fields: "id", resolvable: false) {
+  id: ID!
+}
+
+type Proveedor {
+  id: ID!
+  "Catálogo SUNAT 06."
+  tipoDocumento: ID!
+  numeroDocumento: String!
+  razonSocial: String!
+  nombreComercial: String
+  direccion: String
+  "Contacto o responsable."
+  contacto: String
+  telefono: String
+  correo: String
+  "false = no se usa en compras nuevas."
+  activo: Boolean!
+  "Para If-Match en PUT /proveedores/{id}."
+  version: Int!
+}
+
+type ProveedorPagina {
+  items: [Proveedor!]!
+  total: Int!
+  pagina: Int!
+  tamano: Int!
+}
+
+type Compra @key(fields: "id") {
+  id: ID!
+  "Número interno (L2)."
+  numero: String!
+  fecha: Date!
+  establecimiento: Establecimiento!
+  proveedor: Proveedor
+  moneda: String!
+  costosIncluyenIgv: Boolean!
+  estado: EstadoCompra!
+  recepcion: EstadoRecepcion!
+  "Por qué Inventario rechazó la última reversión; null si no la rechazó."
+  motivoReversionRechazada: String
+  estadoPago: EstadoPagoCompra!
+  "null = no registrado."
+  comprobante: ComprobanteProveedor
+  lineas: [CompraLinea!]!
+  totales: TotalesCompra!
+  "Solo los vigentes."
+  pagos: [PagoProveedor!]!
+  "Suma de los pagos vigentes."
+  pagado: Decimal!
+  "total − pagado (CMP-R2)."
+  saldo: Decimal!
+  observacion: String
+  "Para If-Match en los PUT de /compras/{id}."
+  version: Int!
+}
+
+type CompraPagina {
+  items: [Compra!]!
+  total: Int!
+  pagina: Int!
+  tamano: Int!
+}
+
+type CompraLinea {
+  id: ID!
+  producto: Producto!
+  unidad: ProductoUnidad!
+  cantidad: Decimal!
+  "Por unidad de compra, como se registró (costosIncluyenIgv)."
+  costoUnitario: Decimal!
+  base: Decimal!
+  igv: Decimal!
+  total: Decimal!
+  lote: String
+  loteVencimiento: Date
+}
+
+"Calculados por Precios y promociones (CalcularImpuestos)."
+type TotalesCompra {
+  baseGravada: Decimal!
+  baseNoGravada: Decimal!
+  igv: Decimal!
+  total: Decimal!
+}
+
+type ComprobanteProveedor {
+  "Catálogo SUNAT 01, u otro documento del proveedor."
+  tipo: String!
+  "null solo en compras migradas."
+  serie: String
+  numero: String!
+  "Fecha de emisión; null solo en compras migradas."
+  fecha: Date
+}
+
+type PagoProveedor {
+  id: ID!
+  "Método de pago de Caja."
+  metodoPagoId: ID!
+  "Nombre del método en la réplica de Caja."
+  metodoPago: String!
+  importe: Decimal!
+  fecha: Date!
+  referencia: String
+  tarjetaUltimos4: String
+  banco: String
+  cajaSesionId: ID
+  "Para If-Match en PUT /compras/{id}/pagos/{pagoId}."
+  version: Int!
+}
+
+type SaldoProveedor {
+  "null = compras sin proveedor."
+  proveedor: Proveedor
+  saldoPorPagar: Decimal!
+  compras: [Compra!]!
+}
+
+enum EstadoCompra {
+  BORRADOR
+  REGISTRADA
+  ANULADA
+}
+
+enum EstadoRecepcion {
+  NO_RECIBIDA
+  RECIBIDA
+  "Espera la respuesta de Inventario."
+  REVERSION_PENDIENTE
+}
+
+enum EstadoPagoCompra {
+  PENDIENTE
+  PARCIAL
+  PAGADA
+}
+
+"ISO-8601, sin hora (America/Lima, ADR-012)."
+scalar Date
+"String decimal (ADR-013)."
+scalar Decimal

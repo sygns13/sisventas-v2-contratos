@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PagoProveedorRectificado v1",
+  "description": "Cambió un pago a un proveedor (08-compras H-CMP-06). Subject NATS: sv.compras.pago_proveedor_rectificado.v1. Productor: compras. Consumidores: caja (ajusta el egreso, idempotente por pagoId; 10-caja H-CAJ-05) y reportes. Sobre subject = pagoId; aggregateversion = version.",
+  "allOf": [
+    {
+      "$ref": "../_comun/sobre.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "source": {
+      "const": "/sisventas/compras"
+    },
+    "type": {
+      "const": "pe.sisventas.compras.PagoProveedorRectificado.v1"
+    },
+    "data": {
+      "type": "object",
+      "required": [
+        "pagoId",
+        "compraId",
+        "proveedorId",
+        "metodoPagoId",
+        "tipoMetodo",
+        "importe",
+        "importeAnterior",
+        "fecha",
+        "usuarioId",
+        "version"
+      ],
+      "properties": {
+        "pagoId": {
+          "$ref": "../_tipos/compras.v1.schema.json#/$defs/uuid"
+        },
+        "compraId": {
+          "$ref": "../_tipos/compras.v1.schema.json#/$defs/uuid"
+        },
+        "proveedorId": {
+          "anyOf": [
+            {
+              "$ref": "../_tipos/compras.v1.schema.json#/$defs/uuid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "null = compra sin proveedor."
+        },
+        "metodoPagoId": {
+          "$ref": "../_tipos/compras.v1.schema.json#/$defs/uuid"
+        },
+        "tipoMetodo": {
+          "$ref": "../_tipos/compras.v1.schema.json#/$defs/TipoMetodoPago"
+        },
+        "importe": {
+          "$ref": "../_tipos/compras.v1.schema.json#/$defs/montoPositivo"
+        },
+        "importeAnterior": {
+          "$ref": "../_tipos/compras.v1.schema.json#/$defs/montoPositivo"
+        },
+        "fecha": {
+          "$ref": "../_tipos/compras.v1.schema.json#/$defs/fecha"
+        },
+        "cajaSesionId": {
+          "anyOf": [
+            {
+              "$ref": "../_tipos/compras.v1.schema.json#/$defs/uuid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Sesión de la que sale el efectivo, con el módulo Caja encendido (P-REG-16); null o ausente en otro caso."
+        },
+        "usuarioId": {
+          "$ref": "../_tipos/compras.v1.schema.json#/$defs/uuid",
+          "description": "Quien hizo la operación (sub del IdP)."
+        },
+        "version": {
+          "$ref": "../_tipos/compras.v1.schema.json#/$defs/version",
+          "description": "Versión del pago, creciente."
+        }
+      }
+    }
+  }
+}

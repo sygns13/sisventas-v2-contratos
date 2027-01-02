@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CompraActualizada v1",
+  "description": "Cambió la cabecera, las líneas o el comprobante de una compra REGISTRADA (08-compras H-CMP-02, H-CMP-03); la recepción y los pagos tienen sus propios eventos. Estado completo. Subject NATS: sv.compras.compra_actualizada.v1. Productor: compras. Consumidores: reportes. Sobre subject = id de la compra; aggregateversion = version.",
+  "allOf": [
+    {
+      "$ref": "../_comun/sobre.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "source": {
+      "const": "/sisventas/compras"
+    },
+    "type": {
+      "const": "pe.sisventas.compras.CompraActualizada.v1"
+    },
+    "data": {
+      "$ref": "../_tipos/compras.v1.schema.json#/$defs/Compra"
+    }
+  }
+}

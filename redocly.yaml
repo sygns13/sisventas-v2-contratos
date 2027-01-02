@@ -12,6 +12,8 @@ apis:
     root: openapi/precios.v1.yaml
   inventario@v1:
     root: openapi/inventario.v1.yaml
+  compras@v1:
+    root: openapi/compras.v1.yaml
 extends:
   - recommended
 rules:

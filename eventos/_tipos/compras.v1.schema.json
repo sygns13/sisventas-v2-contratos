@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Tipos comunes de los eventos de Compras v1",
-  "description": "Lo que comparten los eventos de eventos/compras/ (08-compras design §4). Por ahora, lo que usa Inventario (07-inventario T5); 08 agrega el resto.",
+  "description": "Lo que comparten los eventos de eventos/compras/ (08-compras design §2 y §4). Estado completo, no deltas; cada entidad lleva su version (concurrencia optimista).",
   "$defs": {
     "uuid": {
       "type": "string",
@@ -102,6 +102,393 @@
             }
           ],
           "description": "Siempre opcional. Un lote que ya tenía vencimiento conserva el suyo."
+        }
+      }
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "fecha": {
+      "type": "string",
+      "format": "date",
+      "description": "Fecha de negocio (America/Lima, ADR-012)."
+    },
+    "textoOpcional": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "monto": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,15})(\\.[0-9]{1,2})?$",
+      "description": "Soles (PEN) ≥ 0 como string, hasta 2 decimales (ADR-013)."
+    },
+    "montoPositivo": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,15})(\\.[0-9]{1,2})?$",
+      "not": {
+        "pattern": "^0(\\.0+)?$"
+      },
+      "description": "Soles (PEN) > 0 como string, hasta 2 decimales (ADR-013)."
+    },
+    "TipoMetodoPago": {
+      "enum": [
+        "EFECTIVO",
+        "TARJETA",
+        "TRANSFERENCIA",
+        "DEPOSITO",
+        "BILLETERA",
+        "CHEQUE",
+        "OTRO"
+      ],
+      "description": "Tipo del método de pago de Caja (10-caja design §2)."
+    },
+    "Proveedor": {
+      "type": "object",
+      "description": "Estado completo del proveedor (H-CMP-01).",
+      "required": [
+        "id",
+        "tipoDocumento",
+        "numeroDocumento",
+        "razonSocial",
+        "activo",
+        "version"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "tipoDocumento": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Catálogo SUNAT 06."
+        },
+        "numeroDocumento": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Único por tenant y tipo (L1)."
+        },
+        "razonSocial": {
+          "type": "string",
+          "minLength": 1
+        },
+        "nombreComercial": {
+          "$ref": "#/$defs/textoOpcional"
+        },
+        "direccion": {
+          "$ref": "#/$defs/textoOpcional"
+        },
+        "contacto": {
+          "$ref": "#/$defs/textoOpcional",
+          "description": "Contacto o responsable."
+        },
+        "telefono": {
+          "$ref": "#/$defs/textoOpcional"
+        },
+        "correo": {
+          "$ref": "#/$defs/textoOpcional"
+        },
+        "activo": {
+          "type": "boolean",
+          "description": "false = no se usa en compras nuevas."
+        },
+        "version": {
+          "$ref": "#/$defs/version"
+        }
+      }
+    },
+    "TotalesCompra": {
+      "type": "object",
+      "description": "Resultado de MotorPrecios.CalcularImpuestos (06): Compras no calcula.",
+      "required": [
+        "baseGravada",
+        "baseNoGravada",
+        "igv",
+        "total"
+      ],
+      "properties": {
+        "baseGravada": {
+          "$ref": "#/$defs/monto"
+        },
+        "baseNoGravada": {
+          "$ref": "#/$defs/monto"
+        },
+        "igv": {
+          "$ref": "#/$defs/monto"
+        },
+        "total": {
+          "$ref": "#/$defs/monto"
+        }
+      }
+    },
+    "ComprobanteProveedor": {
+      "type": "object",
+      "description": "Comprobante emitido por el proveedor (H-CMP-03).",
+      "required": [
+        "tipo",
+        "serie",
+        "numero",
+        "fecha"
+      ],
+      "properties": {
+        "tipo": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Catálogo SUNAT 01, u otro documento del proveedor."
+        },
+        "serie": {
+          "$ref": "#/$defs/textoOpcional",
+          "description": "null solo si el documento migrado no la tenía."
+        },
+        "numero": {
+          "type": "string",
+          "minLength": 1
+        },
+        "fecha": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/fecha"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Fecha de emisión; null solo si el documento migrado no la tenía."
+        }
+      }
+    },
+    "CompraLinea": {
+      "type": "object",
+      "required": [
+        "id",
+        "productoId",
+        "productoUnidadId",
+        "factor",
+        "cantidad",
+        "costoUnitario",
+        "afectacionIgv",
+        "base",
+        "igv",
+        "total"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/uuid",
+          "description": "= lineaId de LineaIngreso."
+        },
+        "productoId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "productoUnidadId": {
+          "$ref": "#/$defs/uuid",
+          "description": "ProductoUnidad.id de Catálogo."
+        },
+        "factor": {
+          "$ref": "#/$defs/decimalPositivo",
+          "description": "Unidades base que contiene la unidad."
+        },
+        "cantidad": {
+          "$ref": "#/$defs/decimalPositivo",
+          "description": "En la unidad de compra."
+        },
+        "costoUnitario": {
+          "$ref": "#/$defs/decimal",
+          "description": "Por unidad de compra, como se registró (Compra.costosIncluyenIgv)."
+        },
+        "afectacionIgv": {
+          "type": "string",
+          "pattern": "^[0-9]{2}$",
+          "description": "Catálogo SUNAT 07."
+        },
+        "base": {
+          "$ref": "#/$defs/monto"
+        },
+        "igv": {
+          "$ref": "#/$defs/monto"
+        },
+        "total": {
+          "$ref": "#/$defs/monto"
+        },
+        "lote": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Lote"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "PagoProveedor": {
+      "type": "object",
+      "description": "Pago de una compra. De la tarjeta, como máximo los últimos 4 dígitos (CMP-NF3).",
+      "required": [
+        "id",
+        "metodoPagoId",
+        "importe",
+        "fecha",
+        "vigente",
+        "version"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "metodoPagoId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "importe": {
+          "$ref": "#/$defs/montoPositivo"
+        },
+        "fecha": {
+          "$ref": "#/$defs/fecha"
+        },
+        "referencia": {
+          "$ref": "#/$defs/textoOpcional"
+        },
+        "tarjetaUltimos4": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9]{4}$"
+        },
+        "banco": {
+          "$ref": "#/$defs/textoOpcional"
+        },
+        "cajaSesionId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/uuid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Sesión de caja de la que sale el efectivo."
+        },
+        "vigente": {
+          "type": "boolean",
+          "description": "false = eliminado; no cuenta en lo pagado."
+        },
+        "version": {
+          "$ref": "#/$defs/version"
+        }
+      }
+    },
+    "Compra": {
+      "type": "object",
+      "description": "Estado completo de la compra (CMP-R1).",
+      "required": [
+        "id",
+        "numero",
+        "establecimientoId",
+        "proveedorId",
+        "fecha",
+        "moneda",
+        "costosIncluyenIgv",
+        "estado",
+        "recepcion",
+        "estadoPago",
+        "comprobante",
+        "totales",
+        "pagado",
+        "saldo",
+        "version"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "numero": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Número interno, único por tenant (L2)."
+        },
+        "establecimientoId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "proveedorId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/uuid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "null = sin proveedor."
+        },
+        "fecha": {
+          "$ref": "#/$defs/fecha"
+        },
+        "moneda": {
+          "enum": [
+            "PEN"
+          ]
+        },
+        "costosIncluyenIgv": {
+          "type": "boolean"
+        },
+        "estado": {
+          "enum": [
+            "BORRADOR",
+            "REGISTRADA",
+            "ANULADA"
+          ]
+        },
+        "recepcion": {
+          "enum": [
+            "NO_RECIBIDA",
+            "RECIBIDA",
+            "REVERSION_PENDIENTE"
+          ]
+        },
+        "estadoPago": {
+          "enum": [
+            "PENDIENTE",
+            "PARCIAL",
+            "PAGADA"
+          ]
+        },
+        "comprobante": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ComprobanteProveedor"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "null = no registrado."
+        },
+        "totales": {
+          "$ref": "#/$defs/TotalesCompra"
+        },
+        "pagado": {
+          "$ref": "#/$defs/monto",
+          "description": "Suma de los pagos vigentes."
+        },
+        "saldo": {
+          "$ref": "#/$defs/monto",
+          "description": "total − pagado (CMP-R2)."
+        },
+        "observacion": {
+          "$ref": "#/$defs/textoOpcional"
+        },
+        "lineas": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CompraLinea"
+          },
+          "description": "Siempre en CompraRegistrada y ComprasSnapshot. En los demás, ausente = no cambiaron."
+        },
+        "version": {
+          "$ref": "#/$defs/version"
         }
       }
     }

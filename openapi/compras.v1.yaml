@@ -1,0 +1,1439 @@
+openapi: 3.1.0
+info:
+  title: sisventas v2 — compras
+  version: 1.0.0
+  description: |
+    Comandos REST de Compras (08-compras design §3.1; ADR-003). Las lecturas van por el subgrafo GraphQL `compras`
+    (design §3.2); las consultas de otros servicios, por gRPC (design §3.3).
+
+    - El tenant sale siempre del token (ADR-005); ninguna ruta ni cuerpo lleva `empresaId`.
+    - `x-permiso`: permiso requerido (requirements §5.1). Sin él → 403. También 403 si el establecimiento de la compra no está
+      asignado al usuario (H-CMP-08).
+    - Las altas exigen `Idempotency-Key`: repetirla con el mismo cuerpo devuelve la respuesta original
+      (`Idempotent-Replayed: true`); con otro cuerpo, 422; mientras la petición original sigue en curso, 409.
+    - Las modificaciones exigen `If-Match` con la versión conocida; 412 si cambió.
+    - Con el establecimiento inactivo, la compra no admite cambios (422, R175).
+    - Los importes los calcula Precios y promociones: el cliente nunca envía totales.
+    - Decimales como string (ADR-013). Un campo desconocido → 422.
+    - Errores en RFC 9457.
+  license:
+    name: Propietaria
+    identifier: LicenseRef-Propietaria
+servers:
+  - url: /api/compras
+    description: Detrás de Traefik (mismo host que el frontend)
+security:
+  - bearer: []
+tags:
+  - name: proveedores
+    description: Proveedores (H-CMP-01)
+  - name: compras
+    description: Compra, líneas, registro y anulación (H-CMP-02, H-CMP-05)
+  - name: comprobante
+    description: Comprobante del proveedor (H-CMP-03)
+  - name: recepcion
+    description: Recepción de la mercadería y su reversión (H-CMP-04)
+  - name: pagos
+    description: Pagos a proveedores (H-CMP-06)
+paths:
+  /proveedores:
+    post:
+      tags: [proveedores]
+      operationId: crearProveedor
+      summary: Registrar un proveedor
+      description: |
+        Valida el documento según su tipo y lo normaliza (L1). 409 si el tipo y número ya existen en la empresa, también en un
+        proveedor inactivo. Publica `ProveedorRegistrado`.
+      x-permiso: compras:gestionar
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProveedorDatos'
+            examples:
+              ejemplo:
+                $ref: '#/components/examples/ProveedorDatos'
+      responses:
+        '201':
+          description: Proveedor registrado
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Proveedor'
+              examples:
+                ejemplo:
+                  $ref: '#/components/examples/Proveedor'
+        '400':
+          $ref: '#/components/responses/Problema'
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '409':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaValidacion'
+  /proveedores/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdProveedor'
+    put:
+      tags: [proveedores]
+      operationId: modificarProveedor
+      summary: Modificar un proveedor
+      description: |
+        Reemplaza todos los datos. 409 si el documento es de otro proveedor. Publica `ProveedorActualizado`.
+      x-permiso: compras:gestionar
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProveedorDatos'
+            examples:
+              ejemplo:
+                $ref: '#/components/examples/ProveedorDatos'
+      responses:
+        '200':
+          description: Proveedor modificado
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Proveedor'
+              examples:
+                ejemplo:
+                  $ref: '#/components/examples/Proveedor'
+        '400':
+          $ref: '#/components/responses/Problema'
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '404':
+          $ref: '#/components/responses/Problema'
+        '409':
+          $ref: '#/components/responses/Problema'
+        '412':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaValidacion'
+  /proveedores/{id}/activar:
+    parameters:
+      - $ref: '#/components/parameters/IdProveedor'
+    post:
+      tags: [proveedores]
+      operationId: activarProveedor
+      summary: Activar un proveedor
+      description: |
+        Publica `ProveedorActualizado`.
+      x-permiso: compras:gestionar
+      responses:
+        '204':
+          description: Activado (idempotente)
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '404':
+          $ref: '#/components/responses/Problema'
+  /proveedores/{id}/desactivar:
+    parameters:
+      - $ref: '#/components/parameters/IdProveedor'
+    post:
+      tags: [proveedores]
+      operationId: desactivarProveedor
+      summary: Desactivar un proveedor
+      description: |
+        Un proveedor inactivo no se usa en compras nuevas; las existentes no cambian (H-CMP-01). Publica `ProveedorActualizado`.
+      x-permiso: compras:gestionar
+      responses:
+        '204':
+          description: Desactivado (idempotente)
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '404':
+          $ref: '#/components/responses/Problema'
+  /compras:
+    post:
+      tags: [compras]
+      operationId: crearCompra
+      summary: Crear una compra
+      description: |
+        Queda en `BORRADOR`, sin líneas, con su número interno (L2). El establecimiento debe estar activo (R175) y el proveedor,
+        si se indica, también: si no, 422. No publica eventos.
+      x-permiso: compras:gestionar
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CompraDatos'
+            examples:
+              ejemplo:
+                $ref: '#/components/examples/CompraDatos'
+      responses:
+        '201':
+          description: Compra creada
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Compra'
+              examples:
+                ejemplo:
+                  $ref: '#/components/examples/CompraBorrador'
+        '400':
+          $ref: '#/components/responses/Problema'
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '409':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaValidacion'
+  /compras/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdCompra'
+    put:
+      tags: [compras]
+      operationId: modificarCompra
+      summary: Modificar la cabecera
+      description: |
+        Reemplaza la cabecera y recalcula los totales si cambian la fecha o `costosIncluyenIgv`. 422 si la compra está recibida o
+        tiene pagos (CMP-R4), o si está anulada. En una compra `REGISTRADA` publica `CompraActualizada`.
+      x-permiso: compras:gestionar
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CompraDatos'
+            examples:
+              ejemplo:
+                $ref: '#/components/examples/CompraDatos'
+      responses:
+        '200':
+          description: Compra modificada
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Compra'
+              examples:
+                ejemplo:
+                  $ref: '#/components/examples/Compra'
+        '400':
+          $ref: '#/components/responses/Problema'
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '404':
+          $ref: '#/components/responses/Problema'
+        '409':
+          $ref: '#/components/responses/Problema'
+        '412':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaValidacion'
+  /compras/{id}/lineas:
+    parameters:
+      - $ref: '#/components/parameters/IdCompra'
+    put:
+      tags: [compras]
+      operationId: reemplazarLineas
+      summary: Reemplazar las líneas
+      description: |
+        Lista completa: lo que no viene se quita. Reglas (422 en el campo):
+        - el producto debe estar activo y la unidad ser suya;
+        - si el producto controla lotes, el lote es obligatorio; su vencimiento, no (R595);
+        - el mismo producto, unidad y lote se fusionan en una línea (CMP-R3);
+        - la compra no está recibida ni anulada y no tiene pagos (CMP-R4).
+
+        Recalcula base, IGV y total con Precios y promociones. En una compra `REGISTRADA` publica `CompraActualizada`.
+      x-permiso: compras:gestionar
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LineasDatos'
+            examples:
+              ejemplo:
+                $ref: '#/components/examples/LineasDatos'
+      responses:
+        '200':
+          description: Líneas guardadas
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Compra'
+              examples:
+                ejemplo:
+                  $ref: '#/components/examples/Compra'
+        '400':
+          $ref: '#/components/responses/Problema'
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '404':
+          $ref: '#/components/responses/Problema'
+        '412':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaValidacion'
+  /compras/{id}/registrar:
+    parameters:
+      - $ref: '#/components/parameters/IdCompra'
+    post:
+      tags: [compras]
+      operationId: registrarCompra
+      summary: Registrar la compra
+      description: |
+        `BORRADOR` → `REGISTRADA`. Exige al menos una línea (H-CMP-02). Publica `CompraRegistrada`.
+      x-permiso: compras:gestionar
+      responses:
+        '200':
+          description: Compra registrada
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Compra'
+              examples:
+                ejemplo:
+                  $ref: '#/components/examples/Compra'
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '404':
+          $ref: '#/components/responses/Problema'
+        '409':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaValidacion'
+  /compras/{id}/comprobante:
+    parameters:
+      - $ref: '#/components/parameters/IdCompra'
+    put:
+      tags: [comprobante]
+      operationId: registrarComprobante
+      summary: Registrar el comprobante del proveedor
+      description: |
+        Solo en una compra `REGISTRADA` con proveedor (H-CMP-03). 409 si ese proveedor ya tiene el mismo tipo, serie y número en
+        otra compra no anulada (CMP-R5). Publica `CompraActualizada`.
+      x-permiso: compras:gestionar
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ComprobanteDatos'
+            examples:
+              ejemplo:
+                $ref: '#/components/examples/ComprobanteDatos'
+      responses:
+        '200':
+          description: Comprobante registrado
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Compra'
+              examples:
+                ejemplo:
+                  $ref: '#/components/examples/CompraConComprobante'
+        '400':
+          $ref: '#/components/responses/Problema'
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '404':
+          $ref: '#/components/responses/Problema'
+        '409':
+          $ref: '#/components/responses/Problema'
+        '412':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaValidacion'
+    delete:
+      tags: [comprobante]
+      operationId: quitarComprobante
+      summary: Quitar el comprobante del proveedor
+      description: |
+        Revierte el registro (L6). Publica `CompraActualizada`.
+      x-permiso: compras:gestionar
+      responses:
+        '200':
+          description: Comprobante quitado
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Compra'
+              examples:
+                ejemplo:
+                  $ref: '#/components/examples/Compra'
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '404':
+          $ref: '#/components/responses/Problema'
+        '409':
+          $ref: '#/components/responses/Problema'
+  /compras/{id}/recibir:
+    parameters:
+      - $ref: '#/components/parameters/IdCompra'
+    post:
+      tags: [recepcion]
+      operationId: recibirCompra
+      summary: Recibir la mercadería
+      description: |
+        La recepción pasa a `RECIBIDA` y publica `IngresoMercaderiaRegistrado` (H-CMP-04): el stock sube cuando Inventario lo
+        procesa. No exige un pago previo. 409 si la compra no está `REGISTRADA`, si ya está recibida o si Inventario no está
+        `ACTIVO`; 422 si el establecimiento está inactivo.
+      x-permiso: compras:gestionar
+      responses:
+        '200':
+          description: Mercadería recibida
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Compra'
+              examples:
+                ejemplo:
+                  $ref: '#/components/examples/CompraRecibida'
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '404':
+          $ref: '#/components/responses/Problema'
+        '409':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaValidacion'
+  /compras/{id}/revertir-recepcion:
+    parameters:
+      - $ref: '#/components/parameters/IdCompra'
+    post:
+      tags: [recepcion]
+      operationId: revertirRecepcion
+      summary: Revertir la recepción
+      description: |
+        Queda en `REVERSION_PENDIENTE` y publica `IngresoMercaderiaRevertido`. Con la respuesta de Inventario pasa a `NO_RECIBIDA`
+        o, si la mercadería ya se usó, vuelve a `RECIBIDA` con `motivoReversionRechazada` (L6). 409 si no está recibida o si
+        Inventario no está `ACTIVO`.
+      x-permiso: compras:gestionar
+      responses:
+        '202':
+          description: Reversión pedida a Inventario
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Compra'
+              examples:
+                ejemplo:
+                  $ref: '#/components/examples/CompraReversionPendiente'
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '404':
+          $ref: '#/components/responses/Problema'
+        '409':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaValidacion'
+  /compras/{id}/anular:
+    parameters:
+      - $ref: '#/components/parameters/IdCompra'
+    post:
+      tags: [compras]
+      operationId: anularCompra
+      summary: Anular la compra
+      description: |
+        422 si tiene pagos vigentes: primero hay que eliminarlos (P-CMP-03). Si está recibida, primero se revierte la recepción y
+        queda anulada cuando Inventario la confirma (H-CMP-05). Publica `CompraAnulada`.
+      x-permiso: compras:gestionar
+      responses:
+        '200':
+          description: Compra anulada
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Compra'
+              examples:
+                ejemplo:
+                  $ref: '#/components/examples/CompraAnulada'
+        '202':
+          description: Espera a que Inventario confirme la reversión
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Compra'
+              examples:
+                ejemplo:
+                  $ref: '#/components/examples/CompraAnulada'
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '404':
+          $ref: '#/components/responses/Problema'
+        '409':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaValidacion'
+  /compras/{id}/pagos:
+    parameters:
+      - $ref: '#/components/parameters/IdCompra'
+    post:
+      tags: [pagos]
+      operationId: registrarPago
+      summary: Registrar un pago
+      description: |
+        Solo en una compra `REGISTRADA`. Reglas (422 en el campo):
+        - el importe no supera el saldo (L7, P-CMP-02);
+        - el método de pago está activo;
+        - en efectivo y con el módulo Caja encendido, `cajaSesionId` es la sesión abierta del usuario;
+        - ningún texto puede contener un número de tarjeta completo (CMP-NF3).
+
+        Publica `PagoProveedorRegistrado` y `SaldoProveedorActualizado`.
+      x-permiso: compras:pagar
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PagoDatos'
+            examples:
+              ejemplo:
+                $ref: '#/components/examples/PagoDatos'
+      responses:
+        '201':
+          description: Pago registrado; la compra, con su nuevo saldo
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Compra'
+              examples:
+                ejemplo:
+                  $ref: '#/components/examples/CompraPagada'
+        '400':
+          $ref: '#/components/responses/Problema'
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '404':
+          $ref: '#/components/responses/Problema'
+        '409':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaValidacion'
+  /compras/{id}/pagos/{pagoId}:
+    parameters:
+      - $ref: '#/components/parameters/IdCompra'
+      - $ref: '#/components/parameters/IdPago'
+    put:
+      tags: [pagos]
+      operationId: rectificarPago
+      summary: Rectificar un pago
+      description: |
+        Reemplaza los datos del pago, con las reglas del alta; el saldo se mide sin contar este pago. `If-Match` lleva la versión
+        del pago. El estado de pago se recalcula desde la suma de los vigentes (L8). Publica `PagoProveedorRectificado`
+        y `SaldoProveedorActualizado`.
+      x-permiso: compras:pagar
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PagoDatos'
+            examples:
+              ejemplo:
+                $ref: '#/components/examples/PagoDatos'
+      responses:
+        '200':
+          description: Pago rectificado; la compra, con su nuevo saldo
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Compra'
+              examples:
+                ejemplo:
+                  $ref: '#/components/examples/CompraPagada'
+        '400':
+          $ref: '#/components/responses/Problema'
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '404':
+          $ref: '#/components/responses/Problema'
+        '409':
+          $ref: '#/components/responses/Problema'
+        '412':
+          $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaValidacion'
+    delete:
+      tags: [pagos]
+      operationId: eliminarPago
+      summary: Eliminar un pago
+      description: |
+        Deja de estar vigente; no se borra (CMP-R6). Publica `PagoProveedorEliminado` y
+        `SaldoProveedorActualizado`.
+      x-permiso: compras:pagar
+      responses:
+        '200':
+          description: Pago eliminado; la compra, con su nuevo saldo
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Compra'
+              examples:
+                ejemplo:
+                  $ref: '#/components/examples/Compra'
+        '401':
+          $ref: '#/components/responses/Problema'
+        '403':
+          $ref: '#/components/responses/Problema'
+        '404':
+          $ref: '#/components/responses/Problema'
+        '409':
+          $ref: '#/components/responses/Problema'
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: |
+        Clave de idempotencia del alta. Misma clave y mismo cuerpo → respuesta original;
+        otro cuerpo → 422; original en curso → 409.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 128
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      description: Versión conocida del recurso, entre comillas (p. ej. `"3"`); 412 si cambió
+      schema:
+        type: string
+        pattern: '^"[1-9][0-9]*"$'
+    IdProveedor:
+      name: id
+      in: path
+      required: true
+      description: UUIDv7 del proveedor del tenant del token (de otro tenant → 404)
+      schema:
+        type: string
+        format: uuid
+    IdCompra:
+      name: id
+      in: path
+      required: true
+      description: UUIDv7 de la compra del tenant del token (de otro tenant → 404)
+      schema:
+        type: string
+        format: uuid
+    IdPago:
+      name: pagoId
+      in: path
+      required: true
+      description: UUIDv7 de un pago vigente de la compra
+      schema:
+        type: string
+        format: uuid
+  headers:
+    ETag:
+      description: Versión del recurso devuelto, entre comillas
+      schema:
+        type: string
+        pattern: '^"[1-9][0-9]*"$'
+  responses:
+    Problema:
+      description: Error (RFC 9457)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problema'
+    ProblemaValidacion:
+      description: Error de validación (RFC 9457 con errores por campo)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemaValidacion'
+          examples:
+            saldo:
+              value:
+                type: about:blank
+                title: Datos inválidos
+                status: 422
+                detail: Revise los campos marcados.
+                errors:
+                  importe: [El importe supera el saldo de 34.96]
+  examples:
+    ProveedorDatos:
+      value:
+        tipoDocumento: '6'
+        numeroDocumento: '20100070970'
+        razonSocial: Distribuidora Andina S.A.C.
+        nombreComercial: Andina
+        direccion: Av. Industrial 120, Huaraz
+        contacto: Rosa Quispe
+        telefono: '943000111'
+        correo: ventas@andina.example
+    Proveedor:
+      value:
+        id: '01938f00-0000-7000-8000-0000000c0201'
+        tipoDocumento: '6'
+        numeroDocumento: '20100070970'
+        razonSocial: Distribuidora Andina S.A.C.
+        nombreComercial: Andina
+        direccion: Av. Industrial 120, Huaraz
+        contacto: Rosa Quispe
+        telefono: '943000111'
+        correo: ventas@andina.example
+        activo: true
+        version: 1
+    CompraDatos:
+      value:
+        establecimientoId: '01938f00-0000-7000-8000-0000000a0000'
+        proveedorId: '01938f00-0000-7000-8000-0000000c0201'
+        fecha: '2027-01-01'
+        moneda: PEN
+        costosIncluyenIgv: true
+        observacion: null
+    LineasDatos:
+      value:
+        lineas:
+          - productoId: '01938f00-0000-7000-8000-0000000d0001'
+            productoUnidadId: '01938f00-0000-7000-8000-0000000d0102'
+            cantidad: '2'
+            costoUnitario: '42.48'
+            lote:
+              codigo: L-2027-01
+              vencimiento: '2027-06-30'
+    ComprobanteDatos:
+      value:
+        tipo: '01'
+        serie: F001
+        numero: '4521'
+        fecha: '2027-01-01'
+    PagoDatos:
+      value:
+        metodoPagoId: '01938f00-0000-7000-8000-0000000ca001'
+        importe: '50.00'
+        fecha: '2027-01-01'
+        cajaSesionId: '01938f00-0000-7000-8000-0000000ca101'
+    Compra:
+      value:
+        id: '01938f00-0000-7000-8000-0000000c0009'
+        numero: C-000001
+        establecimientoId: '01938f00-0000-7000-8000-0000000a0000'
+        proveedorId: '01938f00-0000-7000-8000-0000000c0201'
+        fecha: '2027-01-01'
+        moneda: PEN
+        costosIncluyenIgv: true
+        observacion: null
+        estado: REGISTRADA
+        recepcion: NO_RECIBIDA
+        motivoReversionRechazada: null
+        estadoPago: PENDIENTE
+        comprobante: null
+        lineas:
+          - id: '01938f00-0000-7000-8000-0000000c0401'
+            productoId: '01938f00-0000-7000-8000-0000000d0001'
+            productoUnidadId: '01938f00-0000-7000-8000-0000000d0102'
+            factor: '12'
+            cantidad: '2'
+            costoUnitario: '42.48'
+            afectacionIgv: '10'
+            base: '72.00'
+            igv: '12.96'
+            total: '84.96'
+            lote:
+              codigo: L-2027-01
+              vencimiento: '2027-06-30'
+        totales:
+          baseGravada: '72.00'
+          baseNoGravada: '0.00'
+          igv: '12.96'
+          total: '84.96'
+        pagos: []
+        pagado: '0.00'
+        saldo: '84.96'
+        version: 2
+    CompraBorrador:
+      value:
+        id: '01938f00-0000-7000-8000-0000000c0009'
+        numero: C-000001
+        establecimientoId: '01938f00-0000-7000-8000-0000000a0000'
+        proveedorId: '01938f00-0000-7000-8000-0000000c0201'
+        fecha: '2027-01-01'
+        moneda: PEN
+        costosIncluyenIgv: true
+        observacion: null
+        estado: BORRADOR
+        recepcion: NO_RECIBIDA
+        motivoReversionRechazada: null
+        estadoPago: PENDIENTE
+        comprobante: null
+        lineas: []
+        totales:
+          baseGravada: '0.00'
+          baseNoGravada: '0.00'
+          igv: '0.00'
+          total: '0.00'
+        pagos: []
+        pagado: '0.00'
+        saldo: '0.00'
+        version: 1
+    CompraConComprobante:
+      value:
+        id: '01938f00-0000-7000-8000-0000000c0009'
+        numero: C-000001
+        establecimientoId: '01938f00-0000-7000-8000-0000000a0000'
+        proveedorId: '01938f00-0000-7000-8000-0000000c0201'
+        fecha: '2027-01-01'
+        moneda: PEN
+        costosIncluyenIgv: true
+        observacion: null
+        estado: REGISTRADA
+        recepcion: NO_RECIBIDA
+        motivoReversionRechazada: null
+        estadoPago: PENDIENTE
+        comprobante:
+          tipo: '01'
+          serie: F001
+          numero: '4521'
+          fecha: '2027-01-01'
+        lineas:
+          - id: '01938f00-0000-7000-8000-0000000c0401'
+            productoId: '01938f00-0000-7000-8000-0000000d0001'
+            productoUnidadId: '01938f00-0000-7000-8000-0000000d0102'
+            factor: '12'
+            cantidad: '2'
+            costoUnitario: '42.48'
+            afectacionIgv: '10'
+            base: '72.00'
+            igv: '12.96'
+            total: '84.96'
+            lote:
+              codigo: L-2027-01
+              vencimiento: '2027-06-30'
+        totales:
+          baseGravada: '72.00'
+          baseNoGravada: '0.00'
+          igv: '12.96'
+          total: '84.96'
+        pagos: []
+        pagado: '0.00'
+        saldo: '84.96'
+        version: 3
+    CompraRecibida:
+      value:
+        id: '01938f00-0000-7000-8000-0000000c0009'
+        numero: C-000001
+        establecimientoId: '01938f00-0000-7000-8000-0000000a0000'
+        proveedorId: '01938f00-0000-7000-8000-0000000c0201'
+        fecha: '2027-01-01'
+        moneda: PEN
+        costosIncluyenIgv: true
+        observacion: null
+        estado: REGISTRADA
+        recepcion: RECIBIDA
+        motivoReversionRechazada: null
+        estadoPago: PENDIENTE
+        comprobante:
+          tipo: '01'
+          serie: F001
+          numero: '4521'
+          fecha: '2027-01-01'
+        lineas:
+          - id: '01938f00-0000-7000-8000-0000000c0401'
+            productoId: '01938f00-0000-7000-8000-0000000d0001'
+            productoUnidadId: '01938f00-0000-7000-8000-0000000d0102'
+            factor: '12'
+            cantidad: '2'
+            costoUnitario: '42.48'
+            afectacionIgv: '10'
+            base: '72.00'
+            igv: '12.96'
+            total: '84.96'
+            lote:
+              codigo: L-2027-01
+              vencimiento: '2027-06-30'
+        totales:
+          baseGravada: '72.00'
+          baseNoGravada: '0.00'
+          igv: '12.96'
+          total: '84.96'
+        pagos: []
+        pagado: '0.00'
+        saldo: '84.96'
+        version: 4
+    CompraReversionPendiente:
+      value:
+        id: '01938f00-0000-7000-8000-0000000c0009'
+        numero: C-000001
+        establecimientoId: '01938f00-0000-7000-8000-0000000a0000'
+        proveedorId: '01938f00-0000-7000-8000-0000000c0201'
+        fecha: '2027-01-01'
+        moneda: PEN
+        costosIncluyenIgv: true
+        observacion: null
+        estado: REGISTRADA
+        recepcion: REVERSION_PENDIENTE
+        motivoReversionRechazada: null
+        estadoPago: PENDIENTE
+        comprobante:
+          tipo: '01'
+          serie: F001
+          numero: '4521'
+          fecha: '2027-01-01'
+        lineas:
+          - id: '01938f00-0000-7000-8000-0000000c0401'
+            productoId: '01938f00-0000-7000-8000-0000000d0001'
+            productoUnidadId: '01938f00-0000-7000-8000-0000000d0102'
+            factor: '12'
+            cantidad: '2'
+            costoUnitario: '42.48'
+            afectacionIgv: '10'
+            base: '72.00'
+            igv: '12.96'
+            total: '84.96'
+            lote:
+              codigo: L-2027-01
+              vencimiento: '2027-06-30'
+        totales:
+          baseGravada: '72.00'
+          baseNoGravada: '0.00'
+          igv: '12.96'
+          total: '84.96'
+        pagos: []
+        pagado: '0.00'
+        saldo: '84.96'
+        version: 5
+    CompraAnulada:
+      value:
+        id: '01938f00-0000-7000-8000-0000000c0009'
+        numero: C-000001
+        establecimientoId: '01938f00-0000-7000-8000-0000000a0000'
+        proveedorId: '01938f00-0000-7000-8000-0000000c0201'
+        fecha: '2027-01-01'
+        moneda: PEN
+        costosIncluyenIgv: true
+        observacion: null
+        estado: ANULADA
+        recepcion: NO_RECIBIDA
+        motivoReversionRechazada: null
+        estadoPago: PENDIENTE
+        comprobante: null
+        lineas:
+          - id: '01938f00-0000-7000-8000-0000000c0401'
+            productoId: '01938f00-0000-7000-8000-0000000d0001'
+            productoUnidadId: '01938f00-0000-7000-8000-0000000d0102'
+            factor: '12'
+            cantidad: '2'
+            costoUnitario: '42.48'
+            afectacionIgv: '10'
+            base: '72.00'
+            igv: '12.96'
+            total: '84.96'
+            lote:
+              codigo: L-2027-01
+              vencimiento: '2027-06-30'
+        totales:
+          baseGravada: '72.00'
+          baseNoGravada: '0.00'
+          igv: '12.96'
+          total: '84.96'
+        pagos: []
+        pagado: '0.00'
+        saldo: '84.96'
+        version: 6
+    CompraPagada:
+      value:
+        id: '01938f00-0000-7000-8000-0000000c0009'
+        numero: C-000001
+        establecimientoId: '01938f00-0000-7000-8000-0000000a0000'
+        proveedorId: '01938f00-0000-7000-8000-0000000c0201'
+        fecha: '2027-01-01'
+        moneda: PEN
+        costosIncluyenIgv: true
+        observacion: null
+        estado: REGISTRADA
+        recepcion: NO_RECIBIDA
+        motivoReversionRechazada: null
+        estadoPago: PARCIAL
+        comprobante: null
+        lineas:
+          - id: '01938f00-0000-7000-8000-0000000c0401'
+            productoId: '01938f00-0000-7000-8000-0000000d0001'
+            productoUnidadId: '01938f00-0000-7000-8000-0000000d0102'
+            factor: '12'
+            cantidad: '2'
+            costoUnitario: '42.48'
+            afectacionIgv: '10'
+            base: '72.00'
+            igv: '12.96'
+            total: '84.96'
+            lote:
+              codigo: L-2027-01
+              vencimiento: '2027-06-30'
+        totales:
+          baseGravada: '72.00'
+          baseNoGravada: '0.00'
+          igv: '12.96'
+          total: '84.96'
+        pagos:
+          - id: '01938f00-0000-7000-8000-0000000c0301'
+            metodoPagoId: '01938f00-0000-7000-8000-0000000ca001'
+            importe: '50.00'
+            fecha: '2027-01-01'
+            referencia: null
+            tarjetaUltimos4: null
+            banco: null
+            cajaSesionId: '01938f00-0000-7000-8000-0000000ca101'
+            version: 1
+        pagado: '50.00'
+        saldo: '34.96'
+        version: 3
+  schemas:
+    Monto:
+      type: string
+      pattern: '^(0|[1-9][0-9]{0,15})(\.[0-9]{1,2})?$'
+      description: Soles (PEN), hasta 2 decimales
+    Decimal6:
+      type: string
+      pattern: '^(0|[1-9][0-9]{0,11})(\.[0-9]{1,6})?$'
+      description: Decimal ≥ 0, hasta 6 decimales
+    ProveedorDatos:
+      type: object
+      additionalProperties: false
+      required: [tipoDocumento, numeroDocumento, razonSocial]
+      properties:
+        tipoDocumento:
+          type: string
+          pattern: '^[0-9A-Z]$'
+          description: Catálogo SUNAT 06 (6 RUC, 1 DNI…)
+        numeroDocumento:
+          type: string
+          minLength: 1
+          description: Validado según el tipo; en las respuestas, ya normalizado
+        razonSocial:
+          type: string
+          minLength: 1
+          maxLength: 500
+        nombreComercial:
+          type: [string, 'null']
+          maxLength: 500
+        direccion:
+          type: [string, 'null']
+          maxLength: 500
+        contacto:
+          type: [string, 'null']
+          maxLength: 500
+          description: Contacto o responsable
+        telefono:
+          type: [string, 'null']
+          maxLength: 25
+        correo:
+          type: [string, 'null']
+          format: email
+          maxLength: 254
+    Proveedor:
+      type: object
+      required: [id, tipoDocumento, numeroDocumento, razonSocial, nombreComercial, direccion, contacto, telefono, correo, activo, version]
+      properties:
+        id:
+          type: string
+          format: uuid
+        tipoDocumento:
+          type: string
+        numeroDocumento:
+          type: string
+        razonSocial:
+          type: string
+        nombreComercial:
+          type: [string, 'null']
+        direccion:
+          type: [string, 'null']
+        contacto:
+          type: [string, 'null']
+        telefono:
+          type: [string, 'null']
+        correo:
+          type: [string, 'null']
+        activo:
+          type: boolean
+        version:
+          type: integer
+          minimum: 1
+    CompraDatos:
+      type: object
+      additionalProperties: false
+      required: [establecimientoId, fecha, costosIncluyenIgv]
+      properties:
+        establecimientoId:
+          type: string
+          format: uuid
+        proveedorId:
+          type: [string, 'null']
+          format: uuid
+          description: Opcional; obligatorio para registrar el comprobante
+        fecha:
+          type: string
+          format: date
+        moneda:
+          type: string
+          enum: [PEN]
+          default: PEN
+        costosIncluyenIgv:
+          type: boolean
+          description: Si los costos unitarios de las líneas incluyen impuestos
+        observacion:
+          type: [string, 'null']
+          maxLength: 500
+    LineasDatos:
+      type: object
+      additionalProperties: false
+      required: [lineas]
+      properties:
+        lineas:
+          type: array
+          maxItems: 1000
+          items:
+            $ref: '#/components/schemas/LineaDatos'
+    LineaDatos:
+      type: object
+      additionalProperties: false
+      required: [productoId, productoUnidadId, cantidad, costoUnitario]
+      properties:
+        productoId:
+          type: string
+          format: uuid
+        productoUnidadId:
+          type: string
+          format: uuid
+        cantidad:
+          $ref: '#/components/schemas/Decimal6'
+          description: En la unidad indicada; mayor que 0
+        costoUnitario:
+          $ref: '#/components/schemas/Decimal6'
+          description: Por unidad de compra, con o sin IGV según `costosIncluyenIgv`. 0 = bonificación
+        lote:
+          oneOf:
+            - $ref: '#/components/schemas/Lote'
+            - type: 'null'
+    Lote:
+      type: object
+      additionalProperties: false
+      required: [codigo]
+      properties:
+        codigo:
+          type: string
+          minLength: 1
+          maxLength: 60
+        vencimiento:
+          type: [string, 'null']
+          format: date
+    ComprobanteDatos:
+      type: object
+      additionalProperties: false
+      required: [tipo, serie, numero, fecha]
+      properties:
+        tipo:
+          type: string
+          minLength: 1
+          description: Catálogo SUNAT 01 (01 factura, 03 boleta), nota de venta del proveedor u otro
+        serie:
+          type: string
+          minLength: 1
+          maxLength: 20
+        numero:
+          type: string
+          minLength: 1
+          maxLength: 20
+        fecha:
+          type: string
+          format: date
+          description: Fecha de emisión
+    PagoDatos:
+      type: object
+      additionalProperties: false
+      required: [metodoPagoId, importe, fecha]
+      properties:
+        metodoPagoId:
+          type: string
+          format: uuid
+        importe:
+          $ref: '#/components/schemas/Monto'
+          description: Mayor que 0 y no mayor que el saldo
+        fecha:
+          type: string
+          format: date
+        referencia:
+          type: [string, 'null']
+          maxLength: 100
+          description: Número de operación
+        tarjetaUltimos4:
+          type: [string, 'null']
+          pattern: '^[0-9]{4}$'
+        banco:
+          type: [string, 'null']
+          maxLength: 100
+        cajaSesionId:
+          type: [string, 'null']
+          format: uuid
+          description: Obligatoria en efectivo con el módulo Caja encendido
+    Compra:
+      type: object
+      required: [id, numero, establecimientoId, proveedorId, fecha, moneda, costosIncluyenIgv, observacion, estado, recepcion, motivoReversionRechazada, estadoPago, comprobante, lineas, totales, pagos, pagado, saldo, version]
+      properties:
+        id:
+          type: string
+          format: uuid
+        numero:
+          type: string
+          description: Número interno, único en la empresa
+        establecimientoId:
+          type: string
+          format: uuid
+        proveedorId:
+          type: [string, 'null']
+          format: uuid
+        fecha:
+          type: string
+          format: date
+        moneda:
+          type: string
+          enum: [PEN]
+        costosIncluyenIgv:
+          type: boolean
+        observacion:
+          type: [string, 'null']
+        estado:
+          type: string
+          enum: [BORRADOR, REGISTRADA, ANULADA]
+        recepcion:
+          type: string
+          enum: [NO_RECIBIDA, RECIBIDA, REVERSION_PENDIENTE]
+        motivoReversionRechazada:
+          type: [string, 'null']
+          description: Por qué Inventario rechazó la última reversión
+        estadoPago:
+          type: string
+          enum: [PENDIENTE, PARCIAL, PAGADA]
+        comprobante:
+          oneOf:
+            - $ref: '#/components/schemas/Comprobante'
+            - type: 'null'
+        lineas:
+          type: array
+          items:
+            $ref: '#/components/schemas/Linea'
+        totales:
+          $ref: '#/components/schemas/Totales'
+        pagos:
+          type: array
+          description: Solo los vigentes
+          items:
+            $ref: '#/components/schemas/Pago'
+        pagado:
+          $ref: '#/components/schemas/Monto'
+        saldo:
+          $ref: '#/components/schemas/Monto'
+        version:
+          type: integer
+          minimum: 1
+    Comprobante:
+      type: object
+      required: [tipo, serie, numero, fecha]
+      properties:
+        tipo:
+          type: string
+        serie:
+          type: [string, 'null']
+          description: null solo en compras migradas
+        numero:
+          type: string
+        fecha:
+          type: [string, 'null']
+          format: date
+          description: null solo en compras migradas
+    Linea:
+      type: object
+      required: [id, productoId, productoUnidadId, factor, cantidad, costoUnitario, afectacionIgv, base, igv, total, lote]
+      properties:
+        id:
+          type: string
+          format: uuid
+        productoId:
+          type: string
+          format: uuid
+        productoUnidadId:
+          type: string
+          format: uuid
+        factor:
+          $ref: '#/components/schemas/Decimal6'
+          description: Unidades base que contiene la unidad
+        cantidad:
+          $ref: '#/components/schemas/Decimal6'
+        costoUnitario:
+          $ref: '#/components/schemas/Decimal6'
+        afectacionIgv:
+          type: string
+          pattern: '^[0-9]{2}$'
+          description: Catálogo SUNAT 07
+        base:
+          $ref: '#/components/schemas/Monto'
+        igv:
+          $ref: '#/components/schemas/Monto'
+        total:
+          $ref: '#/components/schemas/Monto'
+        lote:
+          oneOf:
+            - $ref: '#/components/schemas/Lote'
+            - type: 'null'
+    Totales:
+      type: object
+      required: [baseGravada, baseNoGravada, igv, total]
+      properties:
+        baseGravada:
+          $ref: '#/components/schemas/Monto'
+        baseNoGravada:
+          $ref: '#/components/schemas/Monto'
+        igv:
+          $ref: '#/components/schemas/Monto'
+        total:
+          $ref: '#/components/schemas/Monto'
+    Pago:
+      type: object
+      required: [id, metodoPagoId, importe, fecha, referencia, tarjetaUltimos4, banco, cajaSesionId, version]
+      properties:
+        id:
+          type: string
+          format: uuid
+        metodoPagoId:
+          type: string
+          format: uuid
+        importe:
+          $ref: '#/components/schemas/Monto'
+        fecha:
+          type: string
+          format: date
+        referencia:
+          type: [string, 'null']
+        tarjetaUltimos4:
+          type: [string, 'null']
+        banco:
+          type: [string, 'null']
+        cajaSesionId:
+          type: [string, 'null']
+          format: uuid
+        version:
+          type: integer
+          minimum: 1
+    Problema:
+      type: object
+      description: Problem Details (RFC 9457)
+      properties:
+        type:
+          type: string
+          format: uri-reference
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+          format: uri-reference
+        errors:
+          type: object
+          description: Errores por campo (422)
+          additionalProperties:
+            type: array
+            items:
+              type: string
+    ProblemaValidacion:
+      allOf:
+        - $ref: '#/components/schemas/Problema'
+        - type: object
+          required: [errors]

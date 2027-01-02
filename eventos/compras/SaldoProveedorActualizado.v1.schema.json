@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SaldoProveedorActualizado v1",
+  "description": "Cambió el saldo por pagar a un proveedor (08-compras H-CMP-06). Estado completo, no delta. Subject NATS: sv.compras.saldo_proveedor_actualizado.v1. Productor: compras. Consumidores: reportes. Sobre subject = proveedorId; aggregateversion = version. El consumidor descarta una version menor o igual a la guardada.",
+  "allOf": [
+    {
+      "$ref": "../_comun/sobre.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "source": {
+      "const": "/sisventas/compras"
+    },
+    "type": {
+      "const": "pe.sisventas.compras.SaldoProveedorActualizado.v1"
+    },
+    "data": {
+      "type": "object",
+      "required": [
+        "proveedorId",
+        "saldoPorPagar",
+        "comprasConSaldo",
+        "version"
+      ],
+      "properties": {
+        "proveedorId": {
+          "$ref": "../_tipos/compras.v1.schema.json#/$defs/uuid"
+        },
+        "saldoPorPagar": {
+          "$ref": "../_tipos/compras.v1.schema.json#/$defs/monto"
+        },
+        "comprasConSaldo": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Cantidad de compras con saldo pendiente."
+        },
+        "version": {
+          "$ref": "../_tipos/compras.v1.schema.json#/$defs/version",
+          "description": "Versión del saldo de ese proveedor, creciente; no es la version del proveedor."
+        }
+      }
+    }
+  }
+}
