@@ -457,7 +457,8 @@ paths:
       description: |
         La recepción pasa a `RECIBIDA` y publica `IngresoMercaderiaRegistrado` (H-CMP-04): el stock sube cuando Inventario lo
         procesa. No exige un pago previo. 409 si la compra no está `REGISTRADA`, si ya está recibida o si Inventario no está
-        `ACTIVO`; 422 si el establecimiento está inactivo.
+        `ACTIVO`; 422 si el establecimiento está inactivo, o en `lineas[i].lote` si el producto pasó a trabajar con lotes y la
+        línea no tiene uno.
       x-permiso: compras:gestionar
       responses:
         '200':
@@ -491,8 +492,9 @@ paths:
       summary: Revertir la recepción
       description: |
         Queda en `REVERSION_PENDIENTE` y publica `IngresoMercaderiaRevertido`. Con la respuesta de Inventario pasa a `NO_RECIBIDA`
-        o, si la mercadería ya se usó, vuelve a `RECIBIDA` con `motivoReversionRechazada` (L6). 409 si no está recibida o si
-        Inventario no está `ACTIVO`.
+        o, si la mercadería ya se usó, vuelve a `RECIBIDA` con `motivoReversionRechazada` (L6); en los dos casos publica
+        `CompraActualizada`. Repetirlo en `REVERSION_PENDIENTE` vuelve a pedir la reversión, por si Inventario no respondió.
+        409 si no está recibida o si Inventario no está `ACTIVO`.
       x-permiso: compras:gestionar
       responses:
         '202':
@@ -525,8 +527,15 @@ paths:
       operationId: anularCompra
       summary: Anular la compra
       description: |
-        422 si tiene pagos vigentes: primero hay que eliminarlos (P-CMP-03). Si está recibida, primero se revierte la recepción y
-        queda anulada cuando Inventario la confirma (H-CMP-05). Publica `CompraAnulada`.
+        422 si tiene pagos vigentes: primero hay que eliminarlos (R714). 409 si ya está anulada.
+        - Sin recibir: queda `ANULADA` (200).
+        - Recibida, o con la reversión pendiente: se pide la reversión y queda en `REVERSION_PENDIENTE` con
+          `anulacionPendiente` (202). Cuando Inventario confirma pasa a `ANULADA`; si la rechaza, la anulación se cancela y
+          vuelve a `RECIBIDA` con `motivoReversionRechazada` (H-CMP-05). Repetirlo vuelve a pedir la reversión.
+        - Recibida, con Inventario `APAGADO`: queda `ANULADA` sin revertir, porque al encenderlo se cuenta todo el stock (200).
+          Con Inventario `INICIALIZANDO`, 409.
+
+        Publica `CompraAnulada` al quedar anulada, salvo la de un borrador, que nunca se publicó.
       x-permiso: compras:gestionar
       responses:
         '200':
@@ -552,7 +561,7 @@ paths:
                 $ref: '#/components/schemas/Compra'
               examples:
                 ejemplo:
-                  $ref: '#/components/examples/CompraAnulada'
+                  $ref: '#/components/examples/CompraAnulacionPendiente'
         '401':
           $ref: '#/components/responses/Problema'
         '403':
@@ -858,6 +867,7 @@ components:
         estado: REGISTRADA
         recepcion: NO_RECIBIDA
         motivoReversionRechazada: null
+        anulacionPendiente: false
         estadoPago: PENDIENTE
         comprobante: null
         lineas:
@@ -900,6 +910,7 @@ components:
         estado: BORRADOR
         recepcion: NO_RECIBIDA
         motivoReversionRechazada: null
+        anulacionPendiente: false
         estadoPago: PENDIENTE
         comprobante: null
         lineas: []
@@ -927,6 +938,7 @@ components:
         estado: REGISTRADA
         recepcion: NO_RECIBIDA
         motivoReversionRechazada: null
+        anulacionPendiente: false
         estadoPago: PENDIENTE
         comprobante:
           tipo: '01'
@@ -973,6 +985,7 @@ components:
         estado: REGISTRADA
         recepcion: RECIBIDA
         motivoReversionRechazada: null
+        anulacionPendiente: false
         estadoPago: PENDIENTE
         comprobante:
           tipo: '01'
@@ -1019,6 +1032,54 @@ components:
         estado: REGISTRADA
         recepcion: REVERSION_PENDIENTE
         motivoReversionRechazada: null
+        anulacionPendiente: false
+        estadoPago: PENDIENTE
+        comprobante:
+          tipo: '01'
+          serie: F001
+          numero: '4521'
+          fecha: '2027-01-01'
+        lineas:
+          - id: '01938f00-0000-7000-8000-0000000c0401'
+            productoId: '01938f00-0000-7000-8000-0000000d0001'
+            productoUnidadId: '01938f00-0000-7000-8000-0000000d0102'
+            factor: '12'
+            cantidad: '2'
+            costoUnitario: '42.48'
+            afectacionIgv: '10'
+            base: '72.00'
+            igv: '12.96'
+            isc: '0.00'
+            icbper: '0.00'
+            total: '84.96'
+            lote:
+              codigo: L-2027-01
+              vencimiento: '2027-06-30'
+        totales:
+          baseGravada: '72.00'
+          baseNoGravada: '0.00'
+          igv: '12.96'
+          isc: '0.00'
+          icbper: '0.00'
+          total: '84.96'
+        pagos: []
+        pagado: '0.00'
+        saldo: '84.96'
+        version: 5
+    CompraAnulacionPendiente:
+      value:
+        id: '01938f00-0000-7000-8000-0000000c0009'
+        numero: C-000001
+        establecimientoId: '01938f00-0000-7000-8000-0000000a0000'
+        proveedorId: '01938f00-0000-7000-8000-0000000c0201'
+        fecha: '2027-01-01'
+        moneda: PEN
+        costosIncluyenIgv: true
+        observacion: null
+        estado: REGISTRADA
+        recepcion: REVERSION_PENDIENTE
+        motivoReversionRechazada: null
+        anulacionPendiente: true
         estadoPago: PENDIENTE
         comprobante:
           tipo: '01'
@@ -1065,6 +1126,7 @@ components:
         estado: ANULADA
         recepcion: NO_RECIBIDA
         motivoReversionRechazada: null
+        anulacionPendiente: false
         estadoPago: PENDIENTE
         comprobante: null
         lineas:
@@ -1107,6 +1169,7 @@ components:
         estado: REGISTRADA
         recepcion: NO_RECIBIDA
         motivoReversionRechazada: null
+        anulacionPendiente: false
         estadoPago: PARCIAL
         comprobante: null
         lineas:
@@ -1337,7 +1400,7 @@ components:
           description: Obligatoria en efectivo con el módulo Caja encendido
     Compra:
       type: object
-      required: [id, numero, establecimientoId, proveedorId, fecha, moneda, costosIncluyenIgv, observacion, estado, recepcion, motivoReversionRechazada, estadoPago, comprobante, lineas, totales, pagos, pagado, saldo, version]
+      required: [id, numero, establecimientoId, proveedorId, fecha, moneda, costosIncluyenIgv, observacion, estado, recepcion, motivoReversionRechazada, anulacionPendiente, estadoPago, comprobante, lineas, totales, pagos, pagado, saldo, version]
       properties:
         id:
           type: string
@@ -1369,7 +1432,10 @@ components:
           enum: [NO_RECIBIDA, RECIBIDA, REVERSION_PENDIENTE]
         motivoReversionRechazada:
           type: [string, 'null']
-          description: Por qué Inventario rechazó la última reversión
+          description: Por qué Inventario rechazó la última reversión, para mostrar al usuario
+        anulacionPendiente:
+          type: boolean
+          description: Se anulará cuando Inventario confirme la reversión; solo en `REVERSION_PENDIENTE`
         estadoPago:
           type: string
           enum: [PENDIENTE, PARCIAL, PAGADA]
