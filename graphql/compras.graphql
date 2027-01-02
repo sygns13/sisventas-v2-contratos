@@ -1,10 +1,14 @@
-# Subgrafo de lectura de Compras (08-compras design §3.2; ADR-008, Cosmo). PENDIENTE: lo implementa 08 T7.
+# Subgrafo de lectura de Compras (08-compras design §3.2; ADR-008, Cosmo). Lo sirve `compras` en POST /graphql.
 # Tenant siempre del token; todo requiere compras:leer (requirements §5.1). Montos en soles (PEN).
-# Un usuario solo ve las compras de sus establecimientos asignados (H-CMP-08).
+# Un usuario solo ve las compras de sus establecimientos asignados (H-CMP-08); pedir otro da FORBIDDEN. Responde también
+# con el módulo Compras apagado: es histórico.
 extend schema @link(url: "https://specs.apollo.dev/federation/v2.5", import: ["@key"])
 
 type Query {
-  "Por razón social. buscar: palabras de la razón social, el nombre comercial o el documento. activo: null = todos. tamano, hasta 100."
+  """
+  Por razón social. buscar: palabras de la razón social, el nombre comercial o el documento, sin tildes. activo: null = todos.
+  tamano, hasta 100.
+  """
   proveedores(buscar: String, activo: Boolean = true, pagina: Int = 0, tamano: Int = 20): ProveedorPagina!
   "Por tipo (catálogo SUNAT 06) y número, activo o no (L1)."
   proveedorPorDocumento(tipoDocumento: ID!, numero: String!): Proveedor
@@ -20,9 +24,13 @@ type Query {
     pagina: Int = 0
     tamano: Int = 20
   ): CompraPagina!
+  "null si no existe; FORBIDDEN si es de un establecimiento que el usuario no tiene asignado."
   compra(id: ID!): Compra
-  "Compras REGISTRADA con saldo, agrupadas por proveedor."
-  cuentasPorPagar(proveedorId: ID): [SaldoProveedor!]!
+  """
+  Compras REGISTRADA con saldo, agrupadas por proveedor: una página es de proveedores, por razón social, y al final las
+  compras sin proveedor. Solo suma los establecimientos del usuario. tamano, hasta 100.
+  """
+  cuentasPorPagar(proveedorId: ID, pagina: Int = 0, tamano: Int = 20): SaldoProveedorPagina!
 }
 
 type Establecimiento @key(fields: "id", resolvable: false) {
@@ -140,8 +148,8 @@ type PagoProveedor {
   id: ID!
   "Método de pago de Caja."
   metodoPagoId: ID!
-  "Nombre del método en la réplica de Caja."
-  metodoPago: String!
+  "Nombre del método en Caja; null si Caja no lo ha publicado (p. ej. un pago migrado)."
+  metodoPago: String
   importe: Decimal!
   fecha: Date!
   referencia: String
@@ -157,7 +165,15 @@ type SaldoProveedor {
   "null = compras sin proveedor."
   proveedor: Proveedor
   saldoPorPagar: Decimal!
+  "Todas, de la más antigua a la más reciente."
   compras: [Compra!]!
+}
+
+type SaldoProveedorPagina {
+  items: [SaldoProveedor!]!
+  total: Int!
+  pagina: Int!
+  tamano: Int!
 }
 
 enum EstadoCompra {
