@@ -42,8 +42,8 @@ paths:
       operationId: crearProveedor
       summary: Registrar un proveedor
       description: |
-        Valida el documento según su tipo y lo normaliza (L1). 409 si el tipo y número ya existen en la empresa, también en un
-        proveedor inactivo. Publica `ProveedorRegistrado`.
+        Valida el documento según su tipo y lo normaliza (L1). Si el tipo y número ya existen en la empresa, también en un
+        proveedor inactivo: 422 en `numeroDocumento`, con el `proveedorId` existente (R698). Publica `ProveedorRegistrado`.
       x-permiso: compras:gestionar
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -60,6 +60,10 @@ paths:
         '201':
           description: Proveedor registrado
           headers:
+            Location:
+              description: URL del recurso creado
+              schema:
+                type: string
             ETag:
               $ref: '#/components/headers/ETag'
           content:
@@ -87,7 +91,8 @@ paths:
       operationId: modificarProveedor
       summary: Modificar un proveedor
       description: |
-        Reemplaza todos los datos. 409 si el documento es de otro proveedor. Publica `ProveedorActualizado`.
+        Mismas validaciones que el alta: 422 con `proveedorId` si el documento es de otro proveedor (R698). Reemplaza todos
+        los datos. También sobre un proveedor inactivo, que sigue inactivo. Publica `ProveedorActualizado`.
       x-permiso: compras:gestionar
       parameters:
         - $ref: '#/components/parameters/IfMatch'
@@ -121,8 +126,6 @@ paths:
           $ref: '#/components/responses/Problema'
         '404':
           $ref: '#/components/responses/Problema'
-        '409':
-          $ref: '#/components/responses/Problema'
         '412':
           $ref: '#/components/responses/Problema'
         '422':
@@ -135,7 +138,8 @@ paths:
       operationId: activarProveedor
       summary: Activar un proveedor
       description: |
-        Publica `ProveedorActualizado`.
+        422 si su documento no es válido (migrado del legado): antes hay que corregirlo con `PUT` (R700). Publica
+        `ProveedorActualizado`.
       x-permiso: compras:gestionar
       responses:
         '204':
@@ -146,6 +150,8 @@ paths:
           $ref: '#/components/responses/Problema'
         '404':
           $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaValidacion'
   /proveedores/{id}/desactivar:
     parameters:
       - $ref: '#/components/parameters/IdProveedor'
@@ -745,6 +751,15 @@ components:
                 detail: Revise los campos marcados.
                 errors:
                   importe: [El importe supera el saldo de 34.96]
+            proveedorDuplicado:
+              value:
+                type: about:blank
+                title: Datos inválidos
+                status: 422
+                detail: Revise los campos marcados.
+                errors:
+                  numeroDocumento: [Ya existe un proveedor con ese documento.]
+                proveedorId: '01938f00-0000-7000-8000-0000000c0201'
   examples:
     ProveedorDatos:
       value:
@@ -1437,3 +1452,8 @@ components:
         - $ref: '#/components/schemas/Problema'
         - type: object
           required: [errors]
+          properties:
+            proveedorId:
+              type: string
+              format: uuid
+              description: Proveedor que ya tiene ese documento (L1); solo si está repetido
