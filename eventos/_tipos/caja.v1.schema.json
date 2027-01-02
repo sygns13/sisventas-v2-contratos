@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Tipos comunes de los eventos de Caja v1",
+  "description": "Lo que comparten los eventos de eventos/caja/ (10-caja design §4). Por ahora, lo mínimo que replican Ventas y Compras (08-compras T2); 10 agrega el resto, siempre opcional.",
+  "$defs": {
+    "uuid": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "MetodoPago": {
+      "type": "object",
+      "description": "Estado completo del método de pago.",
+      "required": [
+        "id",
+        "nombre",
+        "tipo",
+        "activo",
+        "version"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "nombre": {
+          "type": "string",
+          "minLength": 1
+        },
+        "tipo": {
+          "enum": [
+            "EFECTIVO",
+            "TARJETA",
+            "TRANSFERENCIA",
+            "DEPOSITO",
+            "BILLETERA",
+            "CHEQUE",
+            "OTRO"
+          ]
+        },
+        "activo": {
+          "type": "boolean"
+        },
+        "version": {
+          "$ref": "#/$defs/version"
+        }
+      }
+    },
+    "SesionCaja": {
+      "type": "object",
+      "description": "Identidad de la sesión. Si está abierta o cerrada lo dice el evento.",
+      "required": [
+        "sesionId",
+        "cajaId",
+        "establecimientoId",
+        "usuarioId",
+        "version"
+      ],
+      "properties": {
+        "sesionId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "cajaId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "establecimientoId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "usuarioId": {
+          "$ref": "#/$defs/uuid",
+          "description": "Dueño de la sesión (sub del IdP), también en un cierre administrativo."
+        },
+        "version": {
+          "$ref": "#/$defs/version",
+          "description": "Versión de la sesión, creciente: el cierre lleva una mayor que la apertura."
+        }
+      }
+    }
+  }
+}

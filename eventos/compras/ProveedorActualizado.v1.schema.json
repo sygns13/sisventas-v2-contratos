@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ProveedorActualizado v1",
+  "description": "Cambio en los datos de un proveedor, o su activación o desactivación (08-compras H-CMP-01). Estado completo. Subject NATS: sv.compras.proveedor_actualizado.v1. Productor: compras. Consumidores: reportes. Sobre subject = id del proveedor; aggregateversion = version.",
+  "allOf": [
+    {
+      "$ref": "../_comun/sobre.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "source": {
+      "const": "/sisventas/compras"
+    },
+    "type": {
+      "const": "pe.sisventas.compras.ProveedorActualizado.v1"
+    },
+    "data": {
+      "$ref": "../_tipos/compras.v1.schema.json#/$defs/Proveedor"
+    }
+  }
+}

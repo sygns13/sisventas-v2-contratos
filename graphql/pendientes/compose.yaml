@@ -22,3 +22,7 @@ subgraphs:
     routing_url: http://inventario:8080/graphql
     schema:
       file: ../inventario.graphql
+  - name: compras
+    routing_url: http://compras:8080/graphql
+    schema:
+      file: ./compras.graphql

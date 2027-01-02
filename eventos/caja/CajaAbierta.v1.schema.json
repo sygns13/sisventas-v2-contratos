@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CajaAbierta v1",
+  "description": "Un usuario abrió una sesión de caja (10-caja design §4). Subject NATS: sv.caja.caja_abierta.v1. Productor: caja. Consumidores: ventas y compras (réplica de sesiones abiertas), reportes. Sobre subject = sesionId; aggregateversion = version.",
+  "allOf": [
+    {
+      "$ref": "../_comun/sobre.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "source": {
+      "const": "/sisventas/caja"
+    },
+    "type": {
+      "const": "pe.sisventas.caja.CajaAbierta.v1"
+    },
+    "data": {
+      "$ref": "../_tipos/caja.v1.schema.json#/$defs/SesionCaja"
+    }
+  }
+}

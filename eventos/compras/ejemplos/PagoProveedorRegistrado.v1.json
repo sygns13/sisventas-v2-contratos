@@ -1,0 +1,25 @@
+{
+  "specversion": "1.0",
+  "id": "01938f5e-7c1a-7b3e-9d2f-4a6b8c0db006",
+  "source": "/sisventas/compras",
+  "type": "pe.sisventas.compras.PagoProveedorRegistrado.v1",
+  "subject": "01938f00-0000-7000-8000-0000000c0301",
+  "time": "2027-01-01T15:04:05.123Z",
+  "datacontenttype": "application/json",
+  "tenantid": "01938f00-0000-7000-8000-00000000e001",
+  "correlationid": "01938f5e-5000-7000-8000-000000000802",
+  "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+  "aggregateversion": 1,
+  "data": {
+    "pagoId": "01938f00-0000-7000-8000-0000000c0301",
+    "compraId": "01938f00-0000-7000-8000-0000000c0009",
+    "proveedorId": "01938f00-0000-7000-8000-0000000c0201",
+    "metodoPagoId": "01938f00-0000-7000-8000-0000000ca001",
+    "tipoMetodo": "EFECTIVO",
+    "importe": "50.00",
+    "fecha": "2027-01-01",
+    "cajaSesionId": "01938f00-0000-7000-8000-0000000ca101",
+    "usuarioId": "01938f00-0000-7000-8000-000000090001",
+    "version": 1
+  }
+}

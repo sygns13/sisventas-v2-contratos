@@ -1,0 +1,96 @@
+{
+  "specversion": "1.0",
+  "id": "01938f5e-7c1a-7b3e-9d2f-4a6b8c0db00a",
+  "source": "/sisventas/compras",
+  "type": "pe.sisventas.compras.ComprasSnapshot.v1",
+  "subject": "01938f00-0000-7000-8000-0000000b0301",
+  "time": "2027-01-01T15:04:05.123Z",
+  "datacontenttype": "application/json",
+  "tenantid": "01938f00-0000-7000-8000-00000000e001",
+  "correlationid": "01938f5e-5000-7000-8000-000000000802",
+  "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+  "aggregateversion": 1,
+  "data": {
+    "snapshotId": "01938f00-0000-7000-8000-0000000b0301",
+    "pagina": 1,
+    "ultima": true,
+    "proveedores": [
+      {
+        "id": "01938f00-0000-7000-8000-0000000c0201",
+        "tipoDocumento": "6",
+        "numeroDocumento": "20100070970",
+        "razonSocial": "Distribuidora Andina S.A.C.",
+        "nombreComercial": "Andina",
+        "direccion": "Av. Industrial 120, Huaraz",
+        "contacto": "Rosa Quispe",
+        "telefono": "943000111",
+        "correo": "ventas@andina.example",
+        "activo": true,
+        "version": 1
+      }
+    ],
+    "compras": [
+      {
+        "id": "01938f00-0000-7000-8000-0000000c0009",
+        "numero": "C-000001",
+        "establecimientoId": "01938f00-0000-7000-8000-0000000a0000",
+        "proveedorId": "01938f00-0000-7000-8000-0000000c0201",
+        "fecha": "2027-01-01",
+        "moneda": "PEN",
+        "costosIncluyenIgv": true,
+        "estado": "REGISTRADA",
+        "recepcion": "NO_RECIBIDA",
+        "estadoPago": "PARCIAL",
+        "comprobante": {
+          "tipo": "01",
+          "serie": "F001",
+          "numero": "4521",
+          "fecha": "2027-01-01"
+        },
+        "totales": {
+          "baseGravada": "72.00",
+          "baseNoGravada": "0.00",
+          "igv": "12.96",
+          "total": "84.96"
+        },
+        "pagado": "50.00",
+        "saldo": "34.96",
+        "observacion": null,
+        "lineas": [
+          {
+            "id": "01938f00-0000-7000-8000-0000000c0401",
+            "productoId": "01938f00-0000-7000-8000-0000000d0001",
+            "productoUnidadId": "01938f00-0000-7000-8000-0000000d0102",
+            "factor": "12",
+            "cantidad": "2",
+            "costoUnitario": "42.48",
+            "afectacionIgv": "10",
+            "base": "72.00",
+            "igv": "12.96",
+            "total": "84.96",
+            "lote": {
+              "codigo": "L-2027-01",
+              "vencimiento": "2027-06-30"
+            }
+          }
+        ],
+        "version": 4,
+        "pagos": [
+          {
+            "id": "01938f00-0000-7000-8000-0000000c0301",
+            "metodoPagoId": "01938f00-0000-7000-8000-0000000ca001",
+            "importe": "50.00",
+            "fecha": "2027-01-01",
+            "referencia": null,
+            "tarjetaUltimos4": null,
+            "banco": null,
+            "cajaSesionId": "01938f00-0000-7000-8000-0000000ca101",
+            "vigente": true,
+            "version": 1
+          }
+        ]
+      }
+    ],
+    "comprasHasta": "2027-01-01"
+  }
+}

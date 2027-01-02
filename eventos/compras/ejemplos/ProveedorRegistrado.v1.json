@@ -1,0 +1,26 @@
+{
+  "specversion": "1.0",
+  "id": "01938f5e-7c1a-7b3e-9d2f-4a6b8c0db001",
+  "source": "/sisventas/compras",
+  "type": "pe.sisventas.compras.ProveedorRegistrado.v1",
+  "subject": "01938f00-0000-7000-8000-0000000c0201",
+  "time": "2027-01-01T15:04:05.123Z",
+  "datacontenttype": "application/json",
+  "tenantid": "01938f00-0000-7000-8000-00000000e001",
+  "correlationid": "01938f5e-5000-7000-8000-000000000802",
+  "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+  "aggregateversion": 1,
+  "data": {
+    "id": "01938f00-0000-7000-8000-0000000c0201",
+    "tipoDocumento": "6",
+    "numeroDocumento": "20100070970",
+    "razonSocial": "Distribuidora Andina S.A.C.",
+    "nombreComercial": "Andina",
+    "direccion": "Av. Industrial 120, Huaraz",
+    "contacto": "Rosa Quispe",
+    "telefono": "943000111",
+    "correo": "ventas@andina.example",
+    "activo": true,
+    "version": 1
+  }
+}

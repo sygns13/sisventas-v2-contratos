@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MetodoPagoActualizado v1",
+  "description": "Alta o cambio de un método de pago (10-caja design §4). Estado completo. Subject NATS: sv.caja.metodo_pago_actualizado.v1. Productor: caja. Consumidores: ventas y compras (réplica), reportes. Sobre subject = id; aggregateversion = version.",
+  "allOf": [
+    {
+      "$ref": "../_comun/sobre.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "source": {
+      "const": "/sisventas/caja"
+    },
+    "type": {
+      "const": "pe.sisventas.caja.MetodoPagoActualizado.v1"
+    },
+    "data": {
+      "$ref": "../_tipos/caja.v1.schema.json#/$defs/MetodoPago"
+    }
+  }
+}

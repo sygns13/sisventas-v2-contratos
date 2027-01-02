@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CompraRegistrada v1",
+  "description": "La compra pasó de BORRADOR a REGISTRADA (08-compras H-CMP-02), con sus líneas. Estado completo. Subject NATS: sv.compras.compra_registrada.v1. Productor: compras. Consumidores: reportes. Sobre subject = id de la compra; aggregateversion = version.",
+  "allOf": [
+    {
+      "$ref": "../_comun/sobre.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "source": {
+      "const": "/sisventas/compras"
+    },
+    "type": {
+      "const": "pe.sisventas.compras.CompraRegistrada.v1"
+    },
+    "data": {
+      "allOf": [
+        {
+          "$ref": "../_tipos/compras.v1.schema.json#/$defs/Compra"
+        }
+      ],
+      "required": [
+        "lineas"
+      ]
+    }
+  }
+}
