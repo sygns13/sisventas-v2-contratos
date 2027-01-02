@@ -15,10 +15,9 @@
     "compraId": "01938f00-0000-7000-8000-0000000c0009",
     "proveedorId": "01938f00-0000-7000-8000-0000000c0201",
     "metodoPagoId": "01938f00-0000-7000-8000-0000000ca001",
-    "tipoMetodo": "EFECTIVO",
+    "tipoMetodo": "TRANSFERENCIA",
     "importe": "40.00",
     "fecha": "2027-01-01",
-    "cajaSesionId": "01938f00-0000-7000-8000-0000000ca101",
     "usuarioId": "01938f00-0000-7000-8000-000000090001",
     "version": 2,
     "importeAnterior": "50.00"

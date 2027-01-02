@@ -376,6 +376,10 @@
         "banco": {
           "$ref": "#/$defs/textoOpcional"
         },
+        "cuentaOrigen": {
+          "$ref": "#/$defs/textoOpcional",
+          "description": "Cuenta o fondo de la empresa del que salió el dinero (R727)."
+        },
         "cajaSesionId": {
           "anyOf": [
             {
@@ -385,7 +389,7 @@
               "type": "null"
             }
           ],
-          "description": "Sesión de caja de la que sale el efectivo."
+          "description": "Sin uso: los pagos a proveedores no salen de una caja (P-REG-16, R721). Compras no lo envía."
         },
         "vigente": {
           "type": "boolean",

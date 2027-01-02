@@ -141,8 +141,11 @@ message Pago {
   // Nunca el número completo (CMP-NF3).
   optional string tarjeta_ultimos4 = 6;
   optional string banco = 7;
+  // Sin uso: los pagos a proveedores no salen de una caja (P-REG-16, R721). Compras no lo envía.
   optional string caja_sesion_id = 8;
   // false = eliminado; no cuenta en lo pagado.
   bool vigente = 9;
   int32 version = 10;
+  // Cuenta o fondo de la empresa del que salió el dinero (R727).
+  optional string cuenta_origen = 11;
 }
