@@ -107,6 +107,8 @@ type CompraLinea {
   costoUnitario: Decimal!
   base: Decimal!
   igv: Decimal!
+  isc: Decimal!
+  icbper: Decimal!
   total: Decimal!
   lote: String
   loteVencimiento: Date
@@ -117,11 +119,13 @@ type TotalesCompra {
   baseGravada: Decimal!
   baseNoGravada: Decimal!
   igv: Decimal!
+  isc: Decimal!
+  icbper: Decimal!
   total: Decimal!
 }
 
 type ComprobanteProveedor {
-  "Catálogo SUNAT 01, u otro documento del proveedor."
+  "Catálogo SUNAT 01 (01, 03), NV u OTRO."
   tipo: String!
   "null solo en compras migradas."
   serie: String

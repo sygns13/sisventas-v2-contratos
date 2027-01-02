@@ -13,7 +13,9 @@ info:
       (`Idempotent-Replayed: true`); con otro cuerpo, 422; mientras la petición original sigue en curso, 409.
     - Las modificaciones exigen `If-Match` con la versión conocida; 412 si cambió.
     - Con el establecimiento inactivo, la compra no admite cambios (422, R175).
-    - Los importes los calcula Precios y promociones: el cliente nunca envía totales.
+    - Los importes los calcula Precios y promociones: el cliente nunca envía totales. Si no responde, 503 y no se guarda nada
+      (R696): se puede reintentar.
+    - Con el módulo Compras desactivado, todo comando da 409.
     - Decimales como string (ADR-013). Un campo desconocido → 422.
     - Errores en RFC 9457.
   license:
@@ -126,6 +128,8 @@ paths:
           $ref: '#/components/responses/Problema'
         '404':
           $ref: '#/components/responses/Problema'
+        '409':
+          $ref: '#/components/responses/Problema'
         '412':
           $ref: '#/components/responses/Problema'
         '422':
@@ -150,6 +154,8 @@ paths:
           $ref: '#/components/responses/Problema'
         '404':
           $ref: '#/components/responses/Problema'
+        '409':
+          $ref: '#/components/responses/Problema'
         '422':
           $ref: '#/components/responses/ProblemaValidacion'
   /proveedores/{id}/desactivar:
@@ -170,6 +176,8 @@ paths:
         '403':
           $ref: '#/components/responses/Problema'
         '404':
+          $ref: '#/components/responses/Problema'
+        '409':
           $ref: '#/components/responses/Problema'
   /compras:
     post:
@@ -223,7 +231,8 @@ paths:
       summary: Modificar la cabecera
       description: |
         Reemplaza la cabecera y recalcula los totales si cambian la fecha o `costosIncluyenIgv`. 422 si la compra está recibida o
-        tiene pagos (CMP-R4), o si está anulada. En una compra `REGISTRADA` publica `CompraActualizada`.
+        tiene pagos (CMP-R4), o si está anulada. El proveedor debe estar activo si cambia. Con un comprobante registrado, no se
+        puede quitar, y cambiarlo vuelve a validar el comprobante. En una compra `REGISTRADA` publica `CompraActualizada`.
       x-permiso: compras:gestionar
       parameters:
         - $ref: '#/components/parameters/IfMatch'
@@ -263,6 +272,8 @@ paths:
           $ref: '#/components/responses/Problema'
         '422':
           $ref: '#/components/responses/ProblemaValidacion'
+        '503':
+          $ref: '#/components/responses/Problema'
   /compras/{id}/lineas:
     parameters:
       - $ref: '#/components/parameters/IdCompra'
@@ -273,9 +284,11 @@ paths:
       description: |
         Lista completa: lo que no viene se quita. Reglas (422 en el campo):
         - el producto debe estar activo y la unidad ser suya;
-        - si el producto controla lotes, el lote es obligatorio; su vencimiento, no (R595);
-        - el mismo producto, unidad y lote se fusionan en una línea (CMP-R3);
-        - la compra no está recibida ni anulada y no tiene pagos (CMP-R4).
+        - si el producto controla lotes, el lote es obligatorio; su vencimiento, no (R595). Si no los controla, se ignora;
+        - el mismo producto, unidad y lote se fusionan en una línea (CMP-R3): suma las cantidades y promedia el costo, ponderado
+          y a 6 decimales. Con vencimientos distintos, 422;
+        - la compra no está recibida ni anulada y no tiene pagos (CMP-R4);
+        - una compra `REGISTRADA` conserva al menos una línea; un borrador puede quedar sin líneas.
 
         Recalcula base, IGV y total con Precios y promociones. En una compra `REGISTRADA` publica `CompraActualizada`.
       x-permiso: compras:gestionar
@@ -311,10 +324,14 @@ paths:
           $ref: '#/components/responses/Problema'
         '404':
           $ref: '#/components/responses/Problema'
+        '409':
+          $ref: '#/components/responses/Problema'
         '412':
           $ref: '#/components/responses/Problema'
         '422':
           $ref: '#/components/responses/ProblemaValidacion'
+        '503':
+          $ref: '#/components/responses/Problema'
   /compras/{id}/registrar:
     parameters:
       - $ref: '#/components/parameters/IdCompra'
@@ -323,7 +340,7 @@ paths:
       operationId: registrarCompra
       summary: Registrar la compra
       description: |
-        `BORRADOR` → `REGISTRADA`. Exige al menos una línea (H-CMP-02). Publica `CompraRegistrada`.
+        `BORRADOR` → `REGISTRADA`; en otro estado, 409. Exige al menos una línea (H-CMP-02). Publica `CompraRegistrada`.
       x-permiso: compras:gestionar
       responses:
         '200':
@@ -356,8 +373,10 @@ paths:
       operationId: registrarComprobante
       summary: Registrar el comprobante del proveedor
       description: |
-        Solo en una compra `REGISTRADA` con proveedor (H-CMP-03). 409 si ese proveedor ya tiene el mismo tipo, serie y número en
-        otra compra no anulada (CMP-R5). Publica `CompraActualizada`.
+        Solo en una compra `REGISTRADA` (si no, 409) con proveedor (H-CMP-03), también si ya está recibida o pagada: no cambia
+        importes. Reemplaza el que hubiera. Una factura exige un proveedor con RUC. 422 en `numero`, con el `compraId`
+        existente, si ese proveedor ya tiene el mismo tipo, serie y número en otra compra no anulada (CMP-R5). Publica
+        `CompraActualizada`.
       x-permiso: compras:gestionar
       parameters:
         - $ref: '#/components/parameters/IfMatch'
@@ -402,7 +421,8 @@ paths:
       operationId: quitarComprobante
       summary: Quitar el comprobante del proveedor
       description: |
-        Revierte el registro (L6). Publica `CompraActualizada`.
+        Revierte el registro (L6), también si la compra está recibida o pagada. 409 si no tiene comprobante o no está
+        `REGISTRADA`. Publica `CompraActualizada`.
       x-permiso: compras:gestionar
       responses:
         '200':
@@ -425,6 +445,8 @@ paths:
           $ref: '#/components/responses/Problema'
         '409':
           $ref: '#/components/responses/Problema'
+        '422':
+          $ref: '#/components/responses/ProblemaValidacion'
   /compras/{id}/recibir:
     parameters:
       - $ref: '#/components/parameters/IdCompra'
@@ -760,6 +782,15 @@ components:
                 errors:
                   numeroDocumento: [Ya existe un proveedor con ese documento.]
                 proveedorId: '01938f00-0000-7000-8000-0000000c0201'
+            comprobanteDuplicado:
+              value:
+                type: about:blank
+                title: Datos inválidos
+                status: 422
+                detail: Revise los campos marcados.
+                errors:
+                  numero: [Ya existe una compra con ese comprobante del proveedor.]
+                compraId: '01938f00-0000-7000-8000-0000000c0009'
   examples:
     ProveedorDatos:
       value:
@@ -839,6 +870,8 @@ components:
             afectacionIgv: '10'
             base: '72.00'
             igv: '12.96'
+            isc: '0.00'
+            icbper: '0.00'
             total: '84.96'
             lote:
               codigo: L-2027-01
@@ -847,6 +880,8 @@ components:
           baseGravada: '72.00'
           baseNoGravada: '0.00'
           igv: '12.96'
+          isc: '0.00'
+          icbper: '0.00'
           total: '84.96'
         pagos: []
         pagado: '0.00'
@@ -872,6 +907,8 @@ components:
           baseGravada: '0.00'
           baseNoGravada: '0.00'
           igv: '0.00'
+          isc: '0.00'
+          icbper: '0.00'
           total: '0.00'
         pagos: []
         pagado: '0.00'
@@ -906,6 +943,8 @@ components:
             afectacionIgv: '10'
             base: '72.00'
             igv: '12.96'
+            isc: '0.00'
+            icbper: '0.00'
             total: '84.96'
             lote:
               codigo: L-2027-01
@@ -914,6 +953,8 @@ components:
           baseGravada: '72.00'
           baseNoGravada: '0.00'
           igv: '12.96'
+          isc: '0.00'
+          icbper: '0.00'
           total: '84.96'
         pagos: []
         pagado: '0.00'
@@ -948,6 +989,8 @@ components:
             afectacionIgv: '10'
             base: '72.00'
             igv: '12.96'
+            isc: '0.00'
+            icbper: '0.00'
             total: '84.96'
             lote:
               codigo: L-2027-01
@@ -956,6 +999,8 @@ components:
           baseGravada: '72.00'
           baseNoGravada: '0.00'
           igv: '12.96'
+          isc: '0.00'
+          icbper: '0.00'
           total: '84.96'
         pagos: []
         pagado: '0.00'
@@ -990,6 +1035,8 @@ components:
             afectacionIgv: '10'
             base: '72.00'
             igv: '12.96'
+            isc: '0.00'
+            icbper: '0.00'
             total: '84.96'
             lote:
               codigo: L-2027-01
@@ -998,6 +1045,8 @@ components:
           baseGravada: '72.00'
           baseNoGravada: '0.00'
           igv: '12.96'
+          isc: '0.00'
+          icbper: '0.00'
           total: '84.96'
         pagos: []
         pagado: '0.00'
@@ -1028,6 +1077,8 @@ components:
             afectacionIgv: '10'
             base: '72.00'
             igv: '12.96'
+            isc: '0.00'
+            icbper: '0.00'
             total: '84.96'
             lote:
               codigo: L-2027-01
@@ -1036,6 +1087,8 @@ components:
           baseGravada: '72.00'
           baseNoGravada: '0.00'
           igv: '12.96'
+          isc: '0.00'
+          icbper: '0.00'
           total: '84.96'
         pagos: []
         pagado: '0.00'
@@ -1066,6 +1119,8 @@ components:
             afectacionIgv: '10'
             base: '72.00'
             igv: '12.96'
+            isc: '0.00'
+            icbper: '0.00'
             total: '84.96'
             lote:
               codigo: L-2027-01
@@ -1074,6 +1129,8 @@ components:
           baseGravada: '72.00'
           baseNoGravada: '0.00'
           igv: '12.96'
+          isc: '0.00'
+          icbper: '0.00'
           total: '84.96'
         pagos:
           - id: '01938f00-0000-7000-8000-0000000c0301'
@@ -1234,16 +1291,18 @@ components:
       properties:
         tipo:
           type: string
-          minLength: 1
-          description: Catálogo SUNAT 01 (01 factura, 03 boleta), nota de venta del proveedor u otro
+          enum: ['01', '03', NV, OTRO]
+          description: Catálogo SUNAT 01 (01 factura, 03 boleta), NV nota de venta del proveedor u OTRO documento
         serie:
           type: string
           minLength: 1
           maxLength: 20
+          description: Se guarda en mayúsculas
         numero:
           type: string
           minLength: 1
           maxLength: 20
+          description: Se guarda en mayúsculas y sin ceros a la izquierda (`004521` = `4521`)
         fecha:
           type: string
           format: date
@@ -1353,7 +1412,7 @@ components:
           description: null solo en compras migradas
     Linea:
       type: object
-      required: [id, productoId, productoUnidadId, factor, cantidad, costoUnitario, afectacionIgv, base, igv, total, lote]
+      required: [id, productoId, productoUnidadId, factor, cantidad, costoUnitario, afectacionIgv, base, igv, isc, icbper, total, lote]
       properties:
         id:
           type: string
@@ -1379,6 +1438,10 @@ components:
           $ref: '#/components/schemas/Monto'
         igv:
           $ref: '#/components/schemas/Monto'
+        isc:
+          $ref: '#/components/schemas/Monto'
+        icbper:
+          $ref: '#/components/schemas/Monto'
         total:
           $ref: '#/components/schemas/Monto'
         lote:
@@ -1387,13 +1450,17 @@ components:
             - type: 'null'
     Totales:
       type: object
-      required: [baseGravada, baseNoGravada, igv, total]
+      required: [baseGravada, baseNoGravada, igv, isc, icbper, total]
       properties:
         baseGravada:
           $ref: '#/components/schemas/Monto'
         baseNoGravada:
           $ref: '#/components/schemas/Monto'
         igv:
+          $ref: '#/components/schemas/Monto'
+        isc:
+          $ref: '#/components/schemas/Monto'
+        icbper:
           $ref: '#/components/schemas/Monto'
         total:
           $ref: '#/components/schemas/Monto'
@@ -1457,3 +1524,7 @@ components:
               type: string
               format: uuid
               description: Proveedor que ya tiene ese documento (L1); solo si está repetido
+            compraId:
+              type: string
+              format: uuid
+              description: Compra que ya tiene ese comprobante del proveedor (CMP-R5); solo si está repetido
