@@ -8,9 +8,10 @@ package sv.compras.v1;
 // ComprasService expone las compras de un tenant y pide instantáneas.
 service ComprasService {
   // ObtenerCompras devuelve las compras pedidas, en cualquier estado, con sus
-  // líneas y pagos; las que no existen en el tenant se omiten.
+  // líneas y pagos, también los eliminados; las que no existen en el tenant se omiten.
   rpc ObtenerCompras(ObtenerComprasRequest) returns (ObtenerComprasResponse);
-  // SolicitarSnapshots encola las páginas de ComprasSnapshot de cada tenant (ADR-015 §7).
+  // SolicitarSnapshots encola las páginas de ComprasSnapshot de cada tenant (ADR-015 §7):
+  // proveedores y compras, sin los borradores.
   rpc SolicitarSnapshots(SolicitarSnapshotsRequest) returns (SolicitarSnapshotsResponse);
 }
 

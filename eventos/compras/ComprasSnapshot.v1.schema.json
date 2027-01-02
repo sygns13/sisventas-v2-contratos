@@ -42,7 +42,7 @@
         },
         "compras": {
           "type": "array",
-          "description": "Por fecha, con líneas y pagos.",
+          "description": "Por fecha, con líneas y pagos, también los eliminados (vigente = false). Sin borradores: no publican eventos.",
           "items": {
             "allOf": [
               {

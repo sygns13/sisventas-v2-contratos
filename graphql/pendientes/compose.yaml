@@ -1,5 +1,5 @@
 # Composición de los subgrafos publicados con los de esta carpeta: SDL aprobados cuyo servicio aún no los sirve.
-# No entran al supergrafo que carga graphql-router. Al implementarlo, el SDL pasa a ../ y se registra en ../compose.yaml.
+# Hoy no hay ninguno pendiente. No entran al supergrafo que carga graphql-router. Al implementarlo, el SDL pasa a ../ y se registra en ../compose.yaml.
 version: 1
 subgraphs:
   - name: organizacion
@@ -25,4 +25,4 @@ subgraphs:
   - name: compras
     routing_url: http://compras:8080/graphql
     schema:
-      file: ./compras.graphql
+      file: ../compras.graphql
