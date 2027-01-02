@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "CompraAnulada v1",
-  "description": "La compra pasó a ANULADA; si estaba recibida, Inventario ya confirmó la reversión (08-compras H-CMP-05). Estado completo. Subject NATS: sv.compras.compra_anulada.v1. Productor: compras. Consumidores: reportes. Sobre subject = id de la compra; aggregateversion = version.",
+  "description": "La compra pasó a ANULADA; si estaba recibida, Inventario ya confirmó la reversión o está apagado (08-compras H-CMP-05). La de un borrador no se publica. Estado completo. Subject NATS: sv.compras.compra_anulada.v1. Productor: compras. Consumidores: reportes. Sobre subject = id de la compra; aggregateversion = version.",
   "allOf": [
     {
       "$ref": "../_comun/sobre.v1.schema.json"

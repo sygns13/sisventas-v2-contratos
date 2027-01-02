@@ -75,6 +75,8 @@ type Compra @key(fields: "id") {
   recepcion: EstadoRecepcion!
   "Por qué Inventario rechazó la última reversión; null si no la rechazó."
   motivoReversionRechazada: String
+  "Se anulará cuando Inventario confirme la reversión."
+  anulacionPendiente: Boolean!
   estadoPago: EstadoPagoCompra!
   "null = no registrado."
   comprobante: ComprobanteProveedor

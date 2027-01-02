@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "MovimientoInventarioRegistrado v1",
-  "description": "Documento de movimiento con todas sus líneas de kardex (INV-R3). Un evento por documento. Subject NATS: sv.inventario.movimiento_inventario_registrado.v1. Productor: inventario. Consumidores: reportes (kardex valorizado). Sobre subject = id del documento; aggregateversion = 1 (07-inventario design §5).",
+  "description": "Documento de movimiento con todas sus líneas de kardex (INV-R3). Un evento por documento. Subject NATS: sv.inventario.movimiento_inventario_registrado.v1. Productor: inventario. Consumidores: reportes (kardex valorizado) y compras (los de referencia COMPRA: ingreso aplicado o reversión confirmada, 08-compras H-CMP-04). Sobre subject = id del documento; aggregateversion = 1 (07-inventario design §5).",
   "allOf": [
     {
       "$ref": "../_comun/sobre.v1.schema.json"
