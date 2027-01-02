@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "SaldoProveedorActualizado v1",
-  "description": "Cambió el saldo por pagar a un proveedor (08-compras H-CMP-06). Estado completo, no delta. Subject NATS: sv.compras.saldo_proveedor_actualizado.v1. Productor: compras. Consumidores: reportes. Sobre subject = proveedorId; aggregateversion = version. El consumidor descarta una version menor o igual a la guardada.",
+  "description": "Cambió el saldo por pagar a un proveedor (08-compras H-CMP-06): por un pago, o al registrar o anular una compra o cambiar su total o su proveedor (R724). Suma las compras REGISTRADA. Estado completo, no delta. Subject NATS: sv.compras.saldo_proveedor_actualizado.v1. Productor: compras. Consumidores: reportes. Sobre subject = proveedorId; aggregateversion = version. El consumidor descarta una version menor o igual a la guardada.",
   "allOf": [
     {
       "$ref": "../_comun/sobre.v1.schema.json"

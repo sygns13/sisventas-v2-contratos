@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "PagoProveedorRegistrado v1",
-  "description": "Pago a un proveedor (08-compras H-CMP-06). Subject NATS: sv.compras.pago_proveedor_registrado.v1. Productor: compras. Consumidores: caja (registra el egreso si es efectivo, idempotente por pagoId; 10-caja H-CAJ-05) y reportes. Sobre subject = pagoId; aggregateversion = version.",
+  "description": "Pago a un proveedor (08-compras H-CMP-06). Subject NATS: sv.compras.pago_proveedor_registrado.v1. Productor: compras. Consumidores: reportes. Caja no lo usa (P-REG-16, R721). Sobre subject = pagoId; aggregateversion = version.",
   "allOf": [
     {
       "$ref": "../_comun/sobre.v1.schema.json"
@@ -66,7 +66,7 @@
               "type": "null"
             }
           ],
-          "description": "Sesión de la que sale el efectivo, con el módulo Caja encendido (P-REG-16); null o ausente en otro caso."
+          "description": "Sin uso: los pagos a proveedores no salen de una caja (P-REG-16, R721). Compras no lo envía."
         },
         "usuarioId": {
           "$ref": "../_tipos/compras.v1.schema.json#/$defs/uuid",

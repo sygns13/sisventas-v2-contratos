@@ -583,10 +583,14 @@ paths:
         Solo en una compra `REGISTRADA`. Reglas (422 en el campo):
         - el importe no supera el saldo (L7, P-CMP-02);
         - el método de pago está activo;
-        - en efectivo y con el módulo Caja encendido, `cajaSesionId` es la sesión abierta del usuario;
+        - la fecha no es futura (hora de Lima); puede ser anterior a la compra (R725);
+        - `tarjetaUltimos4` solo va con un método de tipo tarjeta (R726);
         - ningún texto puede contener un número de tarjeta completo (CMP-NF3).
 
-        Publica `PagoProveedorRegistrado` y `SaldoProveedorActualizado`.
+        409 si la compra no está `REGISTRADA` o espera su anulación. El dinero no sale de una caja: ningún pago exige una
+        sesión abierta ni genera un egreso en Caja (P-REG-16, R721).
+
+        Publica `PagoProveedorRegistrado`, `CompraActualizada` y, si la compra tiene proveedor, `SaldoProveedorActualizado`.
       x-permiso: compras:pagar
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -633,9 +637,10 @@ paths:
       operationId: rectificarPago
       summary: Rectificar un pago
       description: |
-        Reemplaza los datos del pago, con las reglas del alta; el saldo se mide sin contar este pago. `If-Match` lleva la versión
-        del pago. El estado de pago se recalcula desde la suma de los vigentes (L8). Publica `PagoProveedorRectificado`
-        y `SaldoProveedorActualizado`.
+        Reemplaza los datos del pago, con las reglas del alta; el saldo se mide sin contar este pago, y el método que ya tenía
+        puede estar inactivo. `If-Match` lleva la versión del pago (`pagos[].version`), no la de la compra. El estado de pago se
+        recalcula desde la suma de los vigentes (L8). Publica `PagoProveedorRectificado`, `CompraActualizada` y, si cambió el
+        saldo, `SaldoProveedorActualizado`.
       x-permiso: compras:pagar
       parameters:
         - $ref: '#/components/parameters/IfMatch'
@@ -680,8 +685,8 @@ paths:
       operationId: eliminarPago
       summary: Eliminar un pago
       description: |
-        Deja de estar vigente; no se borra (CMP-R6). Publica `PagoProveedorEliminado` y
-        `SaldoProveedorActualizado`.
+        Deja de estar vigente; no se borra (CMP-R6). Publica `PagoProveedorEliminado`, `CompraActualizada` y, si la compra
+        tiene proveedor, `SaldoProveedorActualizado`.
       x-permiso: compras:pagar
       responses:
         '200':
@@ -853,7 +858,6 @@ components:
         metodoPagoId: '01938f00-0000-7000-8000-0000000ca001'
         importe: '50.00'
         fecha: '2027-01-01'
-        cajaSesionId: '01938f00-0000-7000-8000-0000000ca101'
     Compra:
       value:
         id: '01938f00-0000-7000-8000-0000000c0009'
@@ -1203,7 +1207,6 @@ components:
             referencia: null
             tarjetaUltimos4: null
             banco: null
-            cajaSesionId: '01938f00-0000-7000-8000-0000000ca101'
             version: 1
         pagado: '50.00'
         saldo: '34.96'
@@ -1391,13 +1394,10 @@ components:
         tarjetaUltimos4:
           type: [string, 'null']
           pattern: '^[0-9]{4}$'
+          description: Solo con un método de tipo tarjeta
         banco:
           type: [string, 'null']
           maxLength: 100
-        cajaSesionId:
-          type: [string, 'null']
-          format: uuid
-          description: Obligatoria en efectivo con el módulo Caja encendido
     Compra:
       type: object
       required: [id, numero, establecimientoId, proveedorId, fecha, moneda, costosIncluyenIgv, observacion, estado, recepcion, motivoReversionRechazada, anulacionPendiente, estadoPago, comprobante, lineas, totales, pagos, pagado, saldo, version]
@@ -1532,7 +1532,7 @@ components:
           $ref: '#/components/schemas/Monto'
     Pago:
       type: object
-      required: [id, metodoPagoId, importe, fecha, referencia, tarjetaUltimos4, banco, cajaSesionId, version]
+      required: [id, metodoPagoId, importe, fecha, referencia, tarjetaUltimos4, banco, version]
       properties:
         id:
           type: string
@@ -1551,9 +1551,6 @@ components:
           type: [string, 'null']
         banco:
           type: [string, 'null']
-        cajaSesionId:
-          type: [string, 'null']
-          format: uuid
         version:
           type: integer
           minimum: 1
